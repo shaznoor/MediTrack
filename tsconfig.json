@@ -1,0 +1,11 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/types" },
+    { "path": "packages/validation" },
+    { "path": "packages/ui-tokens" },
+    { "path": "packages/config" },
+    { "path": "apps/mobile" },
+    { "path": "apps/web" }
+  ]
+}

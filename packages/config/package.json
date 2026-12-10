@@ -1,0 +1,25 @@
+{
+  "name": "@meditrack/config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "./eslint/base.js",
+  "exports": {
+    "./eslint/base": "./eslint/base.js",
+    "./eslint/base.js": "./eslint/base.js",
+    "./tsconfig/base.json": "./tsconfig/base.json",
+    "./tsconfig/node.json": "./tsconfig/node.json",
+    "./tsconfig/react-native.json": "./tsconfig/react-native.json",
+    "./tsconfig/nextjs.json": "./tsconfig/nextjs.json"
+  },
+  "files": [
+    "eslint",
+    "tsconfig"
+  ],
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "typescript-eslint": "^8.75.0"
+  }
+}

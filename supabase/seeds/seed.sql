@@ -1,0 +1,2 @@
+-- Seed placeholder (Phase 1). Synthetic local/staging fixtures only;
+-- production schema and seed data belong to a later phase. Never seed production.

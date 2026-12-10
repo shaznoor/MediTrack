@@ -1,0 +1,64 @@
+{
+  "expo": {
+    "name": "MediTrack",
+    "slug": "meditrack",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "meditrack",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.meditrack.app",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "MediTrack uses Face ID to securely unlock your medication data."
+      }
+    },
+    "android": {
+      "package": "com.meditrack.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#227a70",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-notifications",
+        {
+          "color": "#227a70",
+          "defaultChannel": "medication-reminders",
+          "enableRemoteNotifications": false
+        }
+      ],
+      "expo-updates",
+      "expo-status-bar",
+      "expo-font"
+    ],
+    "updates": {
+      "enabled": true,
+      "fallbackToCacheTimeout": 0,
+      "checkAutomatically": "ON_ERROR_RECOVERY"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "extra": {
+      "router": {}
+    }
+  }
+}

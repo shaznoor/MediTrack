@@ -1,0 +1,34 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# builds
+dist/
+.next/
+out/
+.turbo/
+.expo/
+
+# env (never commit real values; see .env.example templates)
+.env
+.env.local
+.env*.local
+!.env.example
+
+# expo / native
+.expo/
+web-build/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# misc
+.DS_Store
+*.pem
+*.log
+
+*.tsbuildinfo

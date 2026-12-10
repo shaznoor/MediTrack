@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+/*
+ * MediTrack web theme (Tailwind v4).
+ * Hex values mirror packages/ui-tokens light palette — keep in sync there.
+ */
+@theme {
+  --color-brand-50: #effaf8;
+  --color-brand-100: #d7f2ec;
+  --color-brand-200: #b2e4d8;
+  --color-brand-500: #2e9689;
+  --color-brand-600: #227a70;
+  --color-brand-700: #1c625b;
+  --color-accent-500: #2f7de1;
+  --color-accent-600: #2567bd;
+  --color-success-500: #34a853;
+  --color-success-600: #288a43;
+  --color-ink-900: #16242f;
+  --color-ink-600: #556b7f;
+  --font-sans: ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: #ffffff;
+  color: var(--color-ink-900);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
