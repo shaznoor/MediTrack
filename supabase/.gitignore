@@ -1,0 +1,3 @@
+# Supabase CLI local state (project ref, pooler URL, versions) — never commit
+.temp/
+.branches/
