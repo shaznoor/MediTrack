@@ -21,8 +21,8 @@ export const ianaTimezoneSchema = z
   .refine(isIanaTimezone, 'Enter a valid IANA timezone (e.g. Asia/Karachi)');
 
 export const emailSchema = z.string().trim().email('Enter a valid email address');
-/** Phase 1 placeholder policy; final project policy evaluated with auth (Phase 2). */
-export const passwordSchema = z.string().min(8, 'Use at least 8 characters');
+/** SECURITY.md §2: minimum 12 characters (project policy; server may be stricter). */
+export const passwordSchema = z.string().min(12, 'Use at least 12 characters');
 
 export const signInSchema = z.object({
   email: emailSchema,
@@ -39,6 +39,38 @@ export type RegistrationInput = z.infer<typeof registrationSchema>;
 
 export const forgotPasswordSchema = z.object({ email: emailSchema });
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+
+export const resetPasswordSchema = z
+  .object({
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, 'Confirm your new password'),
+  })
+  .refine((v) => v.password === v.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  });
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+/** Anonymous → permanent email linking (same shape as registration credentials). */
+export const linkEmailSchema = z.object({
+  email: emailSchema,
+  password: passwordSchema,
+});
+export type LinkEmailInput = z.infer<typeof linkEmailSchema>;
+
+/** 6-digit email OTP (verification fallback when deep link doesn't return). */
+export const emailOtpSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the 6-digit code from your email'),
+});
+export type EmailOtpInput = z.infer<typeof emailOtpSchema>;
+
+export const profileUpdateSchema = z.object({
+  displayName: z.string().trim().min(1).max(80),
+});
+export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
 
 export const timezoneModeSchema = z.enum(['home', 'device']);
 export const onboardingSchema = z.object({

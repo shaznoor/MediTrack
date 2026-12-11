@@ -29,6 +29,8 @@ Rules: staging and production are **separate Supabase projects** (no shared data
 
 ## 3. Supabase deployment
 
+> **Agent/database access:** Supabase MCP + CLI workflow, project scoping, and security rules are defined in [SUPABASE_MCP.md](SUPABASE_MCP.md). As of 2026-12-10 MCP is connected + OAuth-authenticated against the **development** project (`read_only=true`, restricted features; CLI login/link still owner-pending); §3 below remains the deployment source of truth regardless of tooling.
+
 - **Schema as code:** all schema/auth configuration changes via versioned SQL migrations in `supabase/migrations/` (Supabase CLI) + `supabase/config.toml`. Dashboard-only changes are prohibited (they would drift from the repo); emergency dashboard fixes must be back-ported into a migration the same day.
 - **Apply order:** CI runs `supabase db lint`, applies migrations to staging, runs the RLS/policy test suite (Phase 1+), then — on approval/promotion — applies the same migration set to production. Migrations are forward-only; rollbacks are new migrations.
 - **Seed data:** `supabase/seed.sql` for local/staging only (synthetic users/medications), never run in production.

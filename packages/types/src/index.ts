@@ -39,6 +39,8 @@ export interface UserProfile extends SyncableFields {
   showMedNameOnNotifications: boolean;
   graceWindowMinutes: number;
   appRole: AppRole;
+  /** Phase 2 addition: null until onboarding preferences are saved (route gate). */
+  onboardingCompletedAt: ISODateTime | null;
 }
 
 /** medications — §2.2 (refill kept as fields for MVP, ADR-009) */

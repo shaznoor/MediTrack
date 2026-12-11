@@ -32,3 +32,5 @@ web-build/
 *.log
 
 *.tsbuildinfo
+
+supabase/.temp/

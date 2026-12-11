@@ -1,21 +1,16 @@
-import { useRouter } from 'expo-router';
-import React, { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 
 import { Icon, Text } from '../src/components/ui';
+import { useAuthStore } from '../src/stores/auth-store';
 import { useTheme } from '../src/theme/useTheme';
 
-/** Splash placeholder (Phase 1): brand moment, then welcome. Real session gating arrives with auth (Phase 2). */
+/** Splash: shown while the stored session is restored; AuthGate redirects when resolved. */
 export default function SplashScreen() {
   const theme = useTheme();
-  const router = useRouter();
-
-  useEffect(() => {
-    const t = setTimeout(() => router.replace('/welcome'), 1300);
-    return () => clearTimeout(t);
-  }, [router]);
+  const status = useAuthStore((s) => s.status);
 
   return (
     <View
@@ -31,9 +26,12 @@ export default function SplashScreen() {
       <Text variant="display" style={styles.name}>
         MediTrack
       </Text>
-      <Text variant="body" color="secondary">
+      <Text variant="body" color="secondary" style={styles.tagline}>
         Your medication reminders, gently on time.
       </Text>
+      {status === 'loading' ? (
+        <ActivityIndicator color={theme.colors.brand} style={styles.spinner} />
+      ) : null}
     </View>
   );
 }
@@ -49,4 +47,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
   },
   name: { marginBottom: spacing.sm },
+  tagline: { textAlign: 'center' },
+  spinner: { marginTop: spacing.xl },
 });

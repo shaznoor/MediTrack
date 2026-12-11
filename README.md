@@ -4,7 +4,7 @@ A production-ready, cross-platform medicine reminder application for Android, iO
 
 MediTrack helps a single user record their medications, follow recurring dose schedules, receive local reminders (including offline), and review their medication history, calendar, and adherence. Medication data is private to its owner and protected by PostgreSQL Row Level Security (RLS).
 
-> **Phase status:** Phase 1 (monorepo, design system, placeholder screens, technical spikes) is complete — see [docs/PHASE_1_REPORT.md](docs/PHASE_1_REPORT.md). No real authentication, database schema, medication CRUD, or reminder scheduling exists yet; those arrive in Phase 2 after approval.
+> **Phase status:** Phase 2 (authentication & accounts) implementation is complete — see [docs/PHASE_2_REPORT.md](docs/PHASE_2_REPORT.md). Supabase dev project is provisioned and migrated (`profiles` + RLS); hosted Auth settings (anonymous/manual-linking/providers) and physical-device E2E are the remaining owner steps. Medication CRUD, schedules, and reminders arrive in Phase 3.
 
 ## Platforms
 
@@ -51,6 +51,8 @@ This is a **Turborepo monorepo** using pnpm workspaces. See [docs/ARCHITECTURE.m
 | [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) | Phased delivery plan from scaffolding to store release                                        |
 | [docs/SECURITY.md](docs/SECURITY.md)                       | Threat model, auth, RLS, secrets, logging, account deletion/export                            |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)                   | Supabase, Vercel, and EAS deployment; environments; CI/CD                                     |
+| [docs/SUPABASE_MCP.md](docs/SUPABASE_MCP.md)               | Supabase MCP setup/status, CLI usage, env vars, migration workflow, MCP security rules        |
+| [docs/MANUAL_VERIFICATION.md](docs/MANUAL_VERIFICATION.md) | Owner-run Phase 2 verification guide: Dashboard setup, dev build, tests T1–T15                |
 | [docs/PHASE_1_REPORT.md](docs/PHASE_1_REPORT.md)           | Phase 1 deliverables, pinned versions, spike results, unresolved issues                       |
 
 ## Environment variables

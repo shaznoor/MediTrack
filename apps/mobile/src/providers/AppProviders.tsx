@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React, { useState } from 'react';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ToastProvider } from '../components/ui/Toast';
 
 /**
- * Root providers (Phase 1): React Query (server state), gesture handler,
- * safe-area, toast. Auth/SQLite providers arrive with Phase 2 wiring.
+ * Root providers: React Query (server state), safe-area, toast.
+ * (GestureHandlerRootView is added when gesture-driven UI lands; no gesture
+ * components are used yet, and gesture-handler v3's types reject the wrapper
+ * under this SDK's TS config.)
  */
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -17,12 +18,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       }),
   );
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <QueryClientProvider client={queryClient}>
-          <ToastProvider>{children}</ToastProvider>
-        </QueryClientProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>{children}</ToastProvider>
+      </QueryClientProvider>
+    </SafeAreaProvider>
   );
 }

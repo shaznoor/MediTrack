@@ -9,6 +9,7 @@ Read `docs/ARCHITECTURE.md` and `docs/DEVELOPMENT_ROADMAP.md` before changing co
 - **Expo SDK 58:** APIs change per SDK. Check the installed `expo` version in `apps/mobile/package.json` and the versioned docs at expo.dev/versions/v58.0.0 before using Expo APIs. Use `npx expo install` for Expo packages (SDK-compatible versions), never guess versions.
 - **pnpm monorepo:** root `pnpm install`; workspace packages are `@meditrack/*`. Mobile under pnpm needs direct deps for anything Metro resolves (e.g. `react-native-css-interop`) — transitive resolution does not work.
 - **No secrets:** env vars only (`.env.example` placeholders). `service_role` key never in client code/bundles. Never log medication names, doses, statuses, emails, or tokens (see `apps/mobile/src/lib/logger.ts`).
+- **Supabase access:** migrations in `supabase/migrations/` are the only source of truth — no undocumented MCP/Dashboard schema changes. MCP defaults to the dev project, read-only (`docs/SUPABASE_MCP.md`); destructive/production actions need explicit owner approval first.
 - **Identifiers:** dose occurrence identity is the deterministic `occurrence_id` (UUIDv5, `src/domain/occurrence-id.ts`) — never `scheduled_at`.
 
 ## Commands

@@ -18,9 +18,9 @@ Deliverables: `README.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, `d
 - **Web shell:** Next.js app with `(marketing)` placeholder route and env validation; Vercel project linked (preview deploys), no admin yet.
 - **Exit criteria:** sign up/sign in (all four methods) on a physical device; guest data survives linking under the same UID (test-verified); medication CRUD persists to Supabase under RLS; CI green incl. secret scan.
 
-## Phase 2 — Auth + medications foundation, schedules, occurrence engine, local notifications, offline sync
+## Phase 2 — Authentication and user accounts ✅ (implementation complete; hosted settings + device E2E pending owner)
 
-Goal: the core reminder loop, fully offline-capable — now including the Phase 1-carried items: Supabase staging project + migrations/RLS (profiles/medications/schedules/slots) with isolation tests, real authentication (email/Google/Apple/anonymous + UID-preserving linking), `eas init` + development build, and medication CRUD over the SQLite-backed repository. Phase 1 spike verification on physical devices (NativeWind rendering, SQLite harness, notification probe, OTA test update) is a Phase 2 entry task.
+**Status (2026-12-10):** Authentication implementation is complete and verified as far as this environment allows: profiles migration applied to `meditrack-dev` (3 migrations, advisors clean), mobile auth (email/Google/Apple/guest + UID-preserving linking, recovery, OTP verification, protected navigation, profile/timezone settings) implemented and unit-tested (`scripts/tests/verify-auth-utils.mjs`). **Outstanding owner actions:** hosted-project Auth settings (anonymous sign-ins, manual linking, redirect URLs, Google/Apple providers) and physical-device E2E (registration with a real mailbox, OAuth, linking) — see PHASE_2_REPORT.md. Medication CRUD, schedules, occurrence engine, and offline sync move to Phase 3.
 
 - **Domain engine:** schedule expansion (daily/weekly/interval), effective-timezone resolution (`home` vs `device`), DST gap/overlap policy, deterministic `occurrence_id` (UUIDv5) generation, next-dose and overdue computation. Exhaustive unit tests with fixed clocks/zones (`America/New_York` DST 2026 transitions, `Asia/Karachi`, `Pacific/Auckland` date-line cases).
 - **Dose materialization:** `dose_logs` (scheduled + ad-hoc) upserted idempotently on `(user_id, occurrence_id)`; status lifecycle `pending→taken/skipped/snoozed→missed` with `grace_window_minutes`; `dose_status_history` append on every transition (incl. creation and system `missed`); optimistic-concurrency updates with conflict surfacing/resolution UI (no silent overwrite).
@@ -29,9 +29,9 @@ Goal: the core reminder loop, fully offline-capable — now including the Phase 
 - **Today screen** fully wired: timeline of today's doses (both timezone modes), quick status actions, empty/permission-denied states, sync/conflict indicators.
 - **Exit criteria:** offline creation of schedule + doses syncs without duplicates (retries, two-device materialization test); killing/relaunching the app and changing device timezone in `device` mode re-anchors correctly; notifications verified on physical Android + iOS (incl. denied-permission and inexact-alarm paths).
 
-## Phase 3 — History, calendar, adherence, web landing
+## Phase 3 — Medications, schedules, notifications, offline sync; history/calendar/adherence; web landing
 
-Goal: review/reporting surfaces and public web presence.
+Goal: the core reminder loop (carried from the original Phase 2 scope: medication CRUD + migrations/RLS for clinical tables, schedule/occurrence `domain/` engine with DST tests, dose materialization with immutable status history, SQLite mirror + outbox sync, local-notification reconciliation, fully-wired Today screen), then review/reporting surfaces and public web presence.
 
 - **History:** filterable chronological dose record (snapshotted local times/zones), per-medication views, status-correction flow with history preserved.
 - **Calendar:** month/agenda over materialized occurrences (future: active timezone mode; past: snapshots).

@@ -1,0 +1,211 @@
+/* eslint-disable no-console -- CLI test script: stdout is its report. */
+/**
+ * Phase 2 auth-utils verification: transpiles src/features/auth/auth-utils.ts
+ * with the project TypeScript compiler and checks route-gate decisions,
+ * error mapping, and OAuth callback parsing.
+ * Run: node scripts/tests/verify-auth-utils.mjs (from apps/mobile).
+ */
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const srcPath = join(here, '../../src/features/auth/auth-utils.ts');
+const source = readFileSync(srcPath, 'utf8');
+const transpiled = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const tmp = mkdtempSync(join(tmpdir(), 'mt-auth-'));
+const outPath = join(tmp, 'auth-utils.mjs');
+writeFileSync(outPath, transpiled);
+const mod = await import(pathToFileURL(outPath).href);
+
+let failures = 0;
+function check(label, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  console.log(
+    `${ok ? 'PASS' : 'FAIL'} ${label}: ${JSON.stringify(actual)}${ok ? '' : ` (expected ${JSON.stringify(expected)})`}`,
+  );
+  if (!ok) failures++;
+}
+
+const base = {
+  status: 'unauthenticated',
+  isAnonymous: false,
+  emailConfirmed: false,
+  profileLoaded: false,
+  onboardingCompleted: false,
+  passwordRecovery: false,
+  segmentPath: 'index',
+};
+
+// Route gate
+check('loading stays', mod.resolveAuthRoute({ ...base, status: 'loading' }), null);
+check('unauth splash -> welcome', mod.resolveAuthRoute(base), '/welcome');
+check(
+  'unauth on login stays',
+  mod.resolveAuthRoute({ ...base, segmentPath: '(auth)/login' }),
+  null,
+);
+check(
+  'unauth on tabs -> welcome',
+  mod.resolveAuthRoute({ ...base, segmentPath: '(tabs)/settings' }),
+  '/welcome',
+);
+check(
+  'unconfigured on tabs -> welcome',
+  mod.resolveAuthRoute({ ...base, status: 'unconfigured', segmentPath: '(tabs)' }),
+  '/welcome',
+);
+const authed = {
+  ...base,
+  status: 'authenticated',
+  emailConfirmed: true,
+  profileLoaded: true,
+  onboardingCompleted: true,
+};
+check(
+  'authed onboarded on welcome -> tabs',
+  mod.resolveAuthRoute({ ...authed, segmentPath: 'welcome' }),
+  '/(tabs)',
+);
+check(
+  'authed onboarded in tabs stays',
+  mod.resolveAuthRoute({ ...authed, segmentPath: '(tabs)/index' }),
+  null,
+);
+check(
+  'authed not onboarded -> onboarding',
+  mod.resolveAuthRoute({ ...authed, onboardingCompleted: false, segmentPath: 'welcome' }),
+  '/onboarding',
+);
+check(
+  'authed not onboarded on onboarding stays',
+  mod.resolveAuthRoute({ ...authed, onboardingCompleted: false, segmentPath: 'onboarding' }),
+  null,
+);
+check(
+  'unconfirmed email -> verify',
+  mod.resolveAuthRoute({ ...authed, emailConfirmed: false, segmentPath: '(tabs)' }),
+  '/(auth)/verify-email',
+);
+check(
+  'recovery -> reset',
+  mod.resolveAuthRoute({ ...authed, passwordRecovery: true, segmentPath: '(tabs)' }),
+  '/(auth)/reset-password',
+);
+check(
+  'anonymous unconfirmed treated onboarded path',
+  mod.resolveAuthRoute({
+    ...authed,
+    isAnonymous: true,
+    emailConfirmed: false,
+    segmentPath: 'welcome',
+  }),
+  '/(tabs)',
+);
+
+// Error mapping (user-safe, no raw echo)
+check(
+  'invalid creds kind',
+  mod.mapAuthError({ message: 'Invalid login credentials' }).kind,
+  'invalid-credentials',
+);
+check('conflict kind', mod.mapAuthError({ message: 'User already registered' }).kind, 'conflict');
+check(
+  'unconfirmed kind',
+  mod.mapAuthError({ message: 'Email not confirmed' }).kind,
+  'email-not-confirmed',
+);
+check('network kind', mod.mapAuthError({ message: 'Network request failed' }).kind, 'network');
+check(
+  'unknown does not echo raw',
+  mod.mapAuthError({ message: 'weird-secret-detail xyz' }).message.includes('xyz'),
+  false,
+);
+
+// Callback parsing
+const pkce = mod.parseOAuthCallback('meditrack://auth-callback?code=abc123');
+check('pkce code', pkce.code, 'abc123');
+const implicit = mod.parseOAuthCallback(
+  'meditrack://reset-password#access_token=AT&refresh_token=RT&type=recovery',
+);
+check(
+  'implicit tokens',
+  [implicit.accessToken, implicit.refreshToken, implicit.type],
+  ['AT', 'RT', 'recovery'],
+);
+const err = mod.parseOAuthCallback(
+  'meditrack://auth-callback#error=access_denied&error_description=nope',
+);
+check('error callback', [err.error, err.errorDescription], ['access_denied', 'nope']);
+check('garbage url safe', mod.parseOAuthCallback('::not a url::').code, null);
+
+check(
+  'isEmailUnconfirmed pending',
+  mod.isEmailUnconfirmed({ email: 'a@b.c', email_confirmed_at: null }),
+  true,
+);
+check(
+  'isEmailUnconfirmed confirmed',
+  mod.isEmailUnconfirmed({ email: 'a@b.c', email_confirmed_at: '2026-01-01' }),
+  false,
+);
+check(
+  'isEmailUnconfirmed anonymous',
+  mod.isEmailUnconfirmed({ email: null, is_anonymous: true }),
+  false,
+);
+
+// Segment paths as the gate actually builds them (useSegments keeps groups).
+check('segments (auth)/login', mod.segmentsToPath(['(auth)', 'login']), '(auth)/login');
+check('segments root splash', mod.segmentsToPath([]), '');
+check(
+  'unauth on real login segments stays',
+  mod.resolveAuthRoute({ ...base, segmentPath: mod.segmentsToPath(['(auth)', 'login']) }),
+  null,
+);
+check(
+  'unauth on real verify-email segments stays',
+  mod.resolveAuthRoute({ ...base, segmentPath: mod.segmentsToPath(['(auth)', 'verify-email']) }),
+  null,
+);
+check(
+  'authed on real settings tab stays',
+  mod.resolveAuthRoute({ ...authed, segmentPath: mod.segmentsToPath(['(tabs)', 'settings']) }),
+  null,
+);
+check(
+  'authed on real tabs home stays',
+  mod.resolveAuthRoute({ ...authed, segmentPath: mod.segmentsToPath(['(tabs)']) }),
+  null,
+);
+// Regression guard: group-stripped pathname form (the old bug) would bounce.
+check(
+  'group-stripped "login" is NOT treated as auth group',
+  mod.resolveAuthRoute({ ...base, segmentPath: 'login' }),
+  '/welcome',
+);
+
+// Recovery detection (implicit flow)
+check(
+  'recovery callback detected',
+  mod.isRecoveryCallback('meditrack://reset-password#access_token=AT&refresh_token=RT&type=recovery'),
+  true,
+);
+check(
+  'signup callback not recovery',
+  mod.isRecoveryCallback('meditrack://verify-email#access_token=AT&refresh_token=RT&type=signup'),
+  false,
+);
+check(
+  'recovery error callback not recovery',
+  mod.isRecoveryCallback('meditrack://reset-password#error=access_denied&type=recovery'),
+  false,
+);
+check('pkce code not recovery', mod.isRecoveryCallback('meditrack://auth-callback?code=abc'), false);
+
+console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);
+process.exit(failures === 0 ? 0 : 1);
