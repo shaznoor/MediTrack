@@ -227,4 +227,4 @@ Use fictional names only.
 
 ## 8. Next step
 
-Owner review. Phase 4 has not been started.
+Accepted by the owner on 2026-12-15, with the open issues in [PHASE_3_FINAL_AUDIT.md](PHASE_3_FINAL_AUDIT.md) left for later. Phase 4 has not been started.

@@ -29,7 +29,7 @@ Deliverables: `README.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, `d
 - **Today screen** fully wired: timeline of today's doses (both timezone modes), quick status actions, empty/permission-denied states, sync/conflict indicators.
 - **Exit criteria:** offline creation of schedule + doses syncs without duplicates (retries, two-device materialization test); killing/relaunching the app and changing device timezone in `device` mode re-anchors correctly; notifications verified on physical Android + iOS (incl. denied-permission and inexact-alarm paths).
 
-## Phase 3 — Medicine management ✅ (implemented on mobile; awaiting owner review)
+## Phase 3 — Medicine management ✅ (implemented on mobile; accepted by the owner 2026-12-15)
 
 **Status (2026-12-15):** the owner narrowed Phase 3 to medicine management only. Mobile list/add/details/edit/archive/restore/soft delete, shared validation, repository and tests are in place. Migration `20261215120000_medications.sql` was applied to `meditrack-dev` on 2026-12-15 with owner approval. Details: PHASE_3_REPORT.md.
 

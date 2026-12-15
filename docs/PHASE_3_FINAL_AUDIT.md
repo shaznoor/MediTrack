@@ -4,7 +4,7 @@ Date: 2026-12-15 · Scope: uncommitted Phase 3 working tree on top of `cab0abb`,
 
 ## Closure status (2026-12-15, checked against commit `e5139fd`)
 
-**Current verdict: ready for owner acceptance.** No open blocker. A2, A3, A5, A6 and A7 are proposed as accepted known issues, pending the owner's decision. The two-account check on `meditrack-dev` has since passed (below).
+**Accepted by the owner on 2026-12-15.** No open blocker. A2, A3, A5, A6 and A7 are accepted as known issues for later, handled as listed below. The two-account check on `meditrack-dev` has since passed (below).
 
 This section is current. Everything from section 1 onwards is the original audit, kept as written; its A1 and A4 findings and its line numbers describe the code before the fix and commit. The independence caveat in section 1 also applies here.
 
@@ -25,7 +25,7 @@ The fix relies on every writer raising the version. Until A2 is done, a direct A
 
 ### Known issues
 
-| ID | Severity | Status | Proposed handling |
+| ID | Severity | Status | Handling |
 | --- | --- | --- | --- |
 | A1 | Medium | **Fixed** | — |
 | A2: database does not enforce version checks | Medium | Open | Defer: first task of Phase 4, before other tables copy the pattern. Must precede sync or a second client |
