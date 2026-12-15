@@ -1,0 +1,191 @@
+import { useRouter } from 'expo-router';
+import React, { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import type { Medication, ScheduleWithSlots } from '@meditrack/types';
+import { spacing } from '@meditrack/ui-tokens';
+
+import { Badge, Button, Card, ConfirmDialog, Skeleton, Text, useToast } from '../../components/ui';
+import {
+  describeRecurrence,
+  effectiveTimezone,
+  nextOccurrences,
+  overlapsMedication,
+  type ScheduledOccurrence,
+} from '../../domain/schedule';
+import { localDateOf, localTimeOf } from '../../domain/timezone';
+import { formatDate, formatWeekday } from '../../lib/date';
+import {
+  scheduleErrorMessage,
+  useDeleteSchedule,
+  useNow,
+  useSchedule,
+  useSetScheduleActive,
+  useZones,
+} from './hooks';
+
+/** The schedule part of the medication details: what is planned, and changing it. */
+export function ScheduleSection({ medication }: { medication: Medication }) {
+  const router = useRouter();
+  const query = useSchedule(medication.id);
+  const open = () =>
+    router.push({ pathname: '/medication/schedule/[id]', params: { id: medication.id } });
+
+  return (
+    <Card style={styles.card}>
+      <Text variant="heading">Schedule</Text>
+      {query.error ? (
+        <>
+          <Text color="danger">{scheduleErrorMessage(query.error)}</Text>
+          <Button title="Try again" variant="secondary" onPress={() => void query.refetch()} />
+        </>
+      ) : null}
+      {query.data ? (
+        <Plan medication={medication} schedule={query.data} onEdit={open} />
+      ) : query.data === null ? (
+        <>
+          <Text color="secondary">
+            {medication.isActive
+              ? 'No schedule yet.'
+              : 'No schedule. Restore this medication to add one.'}
+          </Text>
+          {medication.isActive ? <Button title="Add schedule" onPress={open} /> : null}
+        </>
+      ) : query.error ? null : (
+        <View accessibilityLabel="Loading schedule">
+          <Skeleton height={72} />
+        </View>
+      )}
+    </Card>
+  );
+}
+
+function Plan({
+  medication,
+  schedule,
+  onEdit,
+}: {
+  medication: Medication;
+  schedule: ScheduleWithSlots;
+  onEdit: () => void;
+}) {
+  const toast = useToast();
+  const zones = useZones();
+  const now = useNow();
+  const setActive = useSetScheduleActive();
+  const remove = useDeleteSchedule();
+  const [confirm, setConfirm] = useState(false);
+
+  const timezone = effectiveTimezone(schedule.timezoneMode, zones);
+  const next = nextOccurrences({ schedule, medication, zones }, now, 3);
+  const busy = setActive.isPending || remove.isPending;
+  const onError = (e: Error) => {
+    setConfirm(false);
+    toast(scheduleErrorMessage(e), 'error');
+  };
+  const dates =
+    schedule.startDate === schedule.endDate
+      ? `On ${formatDate(schedule.startDate)}`
+      : `From ${formatDate(schedule.startDate)}${schedule.endDate ? ` to ${formatDate(schedule.endDate)}` : ''}`;
+
+  return (
+    <>
+      <View style={styles.heading}>
+        <Text variant="bodyMedium" style={styles.flex}>
+          {describeRecurrence(schedule)}
+        </Text>
+        <Badge
+          label={schedule.isActive ? 'On' : 'Paused'}
+          tone={schedule.isActive ? 'success' : 'neutral'}
+        />
+      </View>
+      <View>
+        {schedule.slots.map((s) => (
+          <Text key={s.id}>{s.label ? `${s.localTime} · ${s.label}` : s.localTime}</Text>
+        ))}
+      </View>
+      <Text variant="caption" color="secondary">
+        {`${dates} · ${schedule.timezoneMode === 'home' ? 'Home time' : 'Local time'} (${timezone})`}
+      </Text>
+
+      {schedule.isActive ? (
+        next.length > 0 ? (
+          <View style={styles.next}>
+            <Text variant="label">Next times</Text>
+            {next.map((o) => (
+              <Text key={o.occurrenceId}>{describeOccurrence(o)}</Text>
+            ))}
+          </View>
+        ) : (
+          <Text color="secondary">
+            {overlapsMedication(schedule, medication)
+              ? 'No upcoming times.'
+              : 'No upcoming times: the medication’s own start and end dates leave out these days.'}
+          </Text>
+        )
+      ) : (
+        <Text color="secondary">
+          {medication.isActive
+            ? 'Paused: nothing is planned until you resume it.'
+            : 'Paused because the medication is archived.'}
+        </Text>
+      )}
+      <Text variant="caption" color="secondary">
+        MediTrack doesn’t send reminders yet.
+      </Text>
+
+      <Button title="Edit schedule" variant="secondary" disabled={busy} onPress={onEdit} />
+      {medication.isActive ? (
+        <Button
+          title={schedule.isActive ? 'Pause schedule' : 'Resume schedule'}
+          variant="secondary"
+          disabled={busy}
+          loading={setActive.isPending}
+          onPress={() =>
+            setActive.mutate(
+              { schedule, active: !schedule.isActive },
+              {
+                onSuccess: (s) =>
+                  toast(s.isActive ? 'Schedule resumed.' : 'Schedule paused.', 'success'),
+                onError,
+              },
+            )
+          }
+        />
+      ) : null}
+      <Button
+        title="Delete schedule"
+        variant="ghost"
+        disabled={busy}
+        onPress={() => setConfirm(true)}
+      />
+      <ConfirmDialog
+        visible={confirm}
+        title="Delete this schedule?"
+        message="The medication stays. You can’t restore the schedule in the app. To stop it for a while, pause it instead."
+        confirmLabel="Delete"
+        destructive
+        busy={remove.isPending}
+        onConfirm={() => remove.mutate(schedule, { onError })}
+        onCancel={() => setConfirm(false)}
+      />
+    </>
+  );
+}
+
+/** "Tue 16 Dec 2026, 09:00", plus the real time when a clock change moved it. */
+function describeOccurrence(o: ScheduledOccurrence): string {
+  const planned = `${formatWeekday(o.scheduledLocalDate)}, ${o.scheduledLocalTime}`;
+  if (!o.shiftedByClockChange) return planned;
+  const at = Date.parse(o.scheduledAt);
+  const date = localDateOf(at, o.timezone);
+  const time = localTimeOf(at, o.timezone);
+  return `${planned} (clocks change: ${date === o.scheduledLocalDate ? time : `${formatWeekday(date)}, ${time}`})`;
+}
+
+const styles = StyleSheet.create({
+  card: { gap: spacing.md },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  flex: { flex: 1 },
+  next: { gap: 2 },
+});

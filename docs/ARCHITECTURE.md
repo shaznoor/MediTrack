@@ -36,7 +36,7 @@ Status: **Phase 0, approved.** This document is the normative architecture for a
 | Server state    | TanStack Query                                                               | Fetching, caching, invalidation, mutation lifecycle                                                                                                                                           |
 | Client/UI state | Zustand                                                                      | Session/UI preferences only — never a second source of truth for server data                                                                                                                  |
 | Forms           | React Hook Form + Zod                                                        | Schemas live in `packages/validation`, shared by mobile and web                                                                                                                               |
-| Dates/timezones | `date-fns` + `date-fns-tz`                                                   | IANA zones and DST-correct wall-clock arithmetic                                                                                                                                              |
+| Dates/timezones | `date-fns` + `date-fns-tz` (display); `domain/timezone.ts` (scheduling)      | `date-fns-tz` breaks the §7.4 policy (see there), so it never calculates dose times                                                                                                                                              |
 | Local store     | `expo-sqlite` mirror + outbox                                                | Offline read-your-writes and reliable mutation queue                                                                                                                                          |
 | Secure storage  | `expo-secure-store` via Supabase auth storage adapter                        | Refresh tokens never in AsyncStorage                                                                                                                                                          |
 | Notifications   | `expo-notifications` (local scheduled triggers)                              | Local-first; see §7                                                                                                                                                                           |
@@ -95,6 +95,8 @@ A _scheduled dose occurrence_ is one intended intake: a medication, a schedule s
 
 - `dose_logs.occurrence_id` is a UUID **generated deterministically (UUIDv5)** from the canonical tuple `(medication_id, schedule_slot_id, scheduled_local_date, scheduled_local_time)` — deliberately _excluding_ timezone and `scheduled_at`, so the same intended wall-clock dose maps to the same occurrence under either timezone mode, on any device, online or offline.
 - `UNIQUE (user_id, occurrence_id)` in Postgres plus upsert semantics on sync make retries and multi-device materialization idempotent. **`scheduled_at` is never used as identity** — it is a derived instant used for ordering/display and changes if the effective timezone changes.
+- **Edits (Phase 4).** A changed time keeps its slot but gives new IDs; other slots are untouched. Dates still matched after a recurrence or date change keep their IDs. Pausing, resuming and timezone changes keep IDs. A time removed and added again in a later save, or a recreated schedule, gets new slots and so new IDs. The schedule version is metadata on each occurrence, never part of the ID: otherwise every edit would duplicate unchanged doses.
+- **Revisions (Phase 4).** Schedules are edited in place. `effective_from` on the schedule and on each slot marks when the current timing took effect, and nothing is generated from before it. Earlier revisions can't be replayed; past doses rely on the dose records.
 - Editing a slot's time creates _new_ occurrences from the effective date forward; historical `dose_logs` keep their snapshotted local date/time and timezone, so history is immutable.
 - Ad-hoc (unscheduled) doses have no slot: `occurrence_id` is a random UUIDv4 generated at creation, `occurrence_kind = 'adhoc'`.
 
@@ -134,7 +136,7 @@ Clock skew: server `updated_at`/`created_at` are authoritative for ordering; cli
 
 ### 7.1 Two scheduling preferences
 
-`profiles.timezone_mode` ∈ {`home`, `device`} (default `home`), with `profiles.home_timezone` an IANA name (e.g. `Asia/Karachi`) captured at onboarding and editable in Settings; `profiles.device_timezone` is never stored server-side as truth — it is read from the device at runtime.
+`medication_schedules.timezone_mode` ∈ {`home`, `device`} decides per schedule (Phase 4 amendment). `profiles.timezone_mode` (default `home`) is the default offered for new schedules. `profiles.home_timezone` is an IANA name (e.g. `Asia/Karachi`) captured at onboarding; the device timezone is never stored server-side as truth — it is read from the device at runtime.
 
 - **Follow home timezone:** occurrences are computed in `home_timezone`. Wall-clock dose times stay fixed relative to home. While travelling, a 08:00 home dose fires at 08:00 home time (e.g. 01:00 device-local if home is 7h ahead) — predictable, matches “take at the same time as at home”, and stable across travel.
 - **Follow device timezone:** occurrences are computed in the device's current IANA timezone, preserving wall-clock times. Travelling across zones keeps 08:00 _local_ — reminders “move with you”, at the cost of the UTC instant shifting on travel.
@@ -144,10 +146,12 @@ Both modes preserve the user's chosen wall-clock times; they differ in which zon
 ### 7.2 Effective timezone resolution
 
 ```
-effective_timezone(profile, device) =
-  profile.timezone_mode = 'home'   → profile.home_timezone
-  profile.timezone_mode = 'device' → device IANA timezone (Intl / native)
+effective_timezone(schedule, profile, device) =
+  schedule.timezone_mode = 'home'   → profile.home_timezone
+  schedule.timezone_mode = 'device' → device IANA timezone, supplied by the caller
 ```
+
+In `device` mode, future times use the device's zone at the moment of calculation. Past times can't be recalculated after travel, because travel history isn't stored; the dose record keeps the zone.
 
 `medication_schedules.timezone` records the IANA zone in effect when the schedule was created (provenance); resolution at occurrence-generation time always uses §7.2.
 
@@ -161,7 +165,7 @@ For each active schedule+slot, `domain/` expands occurrences for a rolling horiz
 
 ### 7.4 DST transitions
 
-Using `date-fns-tz` semantics, normative policy:
+Implemented in `domain/timezone.ts` from the platform's `Intl` data. `date-fns-tz` is not used: in a gap it returns an _earlier_ time, and near transitions its result depends on the machine's own zone. Normative policy:
 
 - **Spring-forward gap** (local time does not exist): the occurrence moves to the first valid instant after the gap, and the dose record's `scheduled_local_time` keeps the _intended_ wall-clock time with `scheduled_at` at the shifted instant; the UI shows the actual reminder time. (No occurrence is silently dropped.)
 - **Fall-back overlap** (local time occurs twice): exactly one occurrence is generated (the first, pre-transition instant). Occurrence IDs are unaffected (wall-clock tuple based), so no duplicates arise.
@@ -238,6 +242,8 @@ Next.js App Router on Vercel: `(marketing)` landing page (static-first, SEO, app
 | ADR-006 | SQLite mirror + outbox                                         | Query-cache persistence only; WatermelonDB               | Transactional local store + explicit queue with the fewest new concepts; spike in Phase 1 validates    |
 | ADR-007 | NativeWind with token fallback                                 | StyleSheet-only from the start                           | Tailwind ergonomics + cross-surface consistency, with a pre-planned mechanical fallback                |
 | ADR-008 | Anonymous linking preserves UID                                | create-new-account + data merge                          | `linkIdentity` keeps one UID; merge logic is error-prone and clinically sensitive                      |
+| ADR-010 | Own wall-clock resolver over `Intl` (Phase 4)                  | `date-fns-tz`; another date library                      | Meets §7.4; checked against `Temporal` in every IANA zone; no new dependency                           |
+| ADR-011 | Schedule and slots saved by one `SECURITY INVOKER` function    | several REST calls; `SECURITY DEFINER`                   | All-or-nothing saves without bypassing RLS                                                             |
 | ADR-009 | Refill as `medications` fields (MVP)                           | separate refill table now                                | No refill-history requirement in MVP; fields suffice, table can be introduced later with a migration   |
 
 ## 14. Phase 1 implementation outcomes (recorded 2026-12-10)

@@ -31,9 +31,11 @@ Status: **Phase 0, approved.** MVP scope is fixed by this document; anything not
 ## 3. Recurring schedules (MVP)
 
 - Per medication: frequency `daily` | `weekly` (chosen weekdays) | `interval_days` (every N days); fixed wall-clock times per day (one or more slots, each with optional label).
-- Timezone behaviour exactly per ARCHITECTURE §7: `home` mode anchors wall-clock times to `home_timezone`; `device` mode anchors them to the device's current zone. Switching modes re-anchors _future_ occurrences only, after confirmation showing an example of what changes.
+- Timezone behaviour per ARCHITECTURE §7, chosen per schedule: `home` mode anchors wall-clock times to `home_timezone`; `device` mode anchors them to the device's current zone. Switching modes re-anchors _future_ occurrences only.
 - Occurrence materialization is deterministic (`occurrence_id`, ARCHITECTURE §5.1) and rolling (§8); the calendar shows upcoming occurrences generated from the same `domain/` expansion used for notifications, so UI and reminders can never disagree.
 - DST gap/overlap policy per ARCHITECTURE §7.4 (shift-after-gap / first-occurrence), unit-tested in Phase 2.
+
+**Phase 4 status:** implemented on mobile — one schedule per medication, with up to 24 times: every day, chosen weekdays, every 1–90 days, or once. Create, edit, pause, resume and delete from the medication details, which also list the next three calculated times. Archiving a medication pauses its schedule, and restoring leaves it paused. There are no reminders, dose tracking or calendar yet, and the Today and Schedule tabs still show sample data.
 
 ## 4. Local notifications (MVP, local-first)
 

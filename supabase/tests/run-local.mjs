@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const image = process.env.PG_IMAGE ?? 'postgres:16-alpine';
+const image = process.env.PG_IMAGE ?? 'postgres:17-alpine';
 const name = `meditrack-db-test-${process.pid}`;
 const docker = (args, input) =>
   execFileSync('docker', args, { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
@@ -38,9 +38,13 @@ try {
     psql(join(migrations, f));
     console.log(`applied ${f}`);
   }
-  const out = psql(join(here, 'medications_security.sql'));
-  const passes = out.match(/PASS .*/g) ?? [];
-  console.log(passes.join('\n'));
+  psql(join(here, 'helpers.sql'));
+  const passes = [];
+  for (const f of ['medications_security.sql', 'schedules_security.sql']) {
+    const found = psql(join(here, f)).match(/PASS .*/g) ?? [];
+    console.log(`\n${f}\n${found.join('\n')}`);
+    passes.push(...found);
+  }
   console.log(`\n${passes.length} database checks passed`);
 } catch (e) {
   failed = true;

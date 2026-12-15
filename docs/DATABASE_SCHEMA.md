@@ -63,37 +63,45 @@ Indexes: `(user_id, is_active)`, `(user_id, lower(name))` for search.
 
 ### 2.3 `medication_schedules`
 
-One medication may have multiple schedules over time (e.g. a course change); at most one active schedule generates occurrences at any moment — enforced by reconciliation logic, with a partial unique index for safety (below).
+> **Phase 4 amendments (owner-approved 2026-12-15; migration `20261216120000_medication_schedules.sql`):** `timezone_mode` is per schedule (the profile setting is the default for new ones); `start_at`/`end_at` timestamps became `start_date`/`end_date` dates; `every_n_hours` and `interval_hours` dropped; `effective_from` added here and on slots; versions are enforced by the database; saving goes through `save_medication_schedule`.
 
-| Column                              | Type          | Constraints / notes                                                                                                                                                                              |
-| ----------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`                                | `uuid`        | PK.                                                                                                                                                                                              |
-| `medication_id`                     | `uuid`        | NOT NULL, FK → `medications(id) ON DELETE CASCADE`.                                                                                                                                              |
-| `user_id`                           | `uuid`        | NOT NULL, FK → `profiles(id) ON DELETE CASCADE` (denormalized for RLS).                                                                                                                          |
-| `frequency_type`                    | `text`        | NOT NULL, `CHECK (frequency_type IN ('daily','weekly','interval_days','every_n_hours'))`. MVP UI exposes daily/weekly/interval; `every_n_hours` is schema-supported, UI deferred unless trivial. |
-| `interval_days`                     | `int`         | For `interval_days`: `CHECK (interval_days BETWEEN 1 AND 90)`; must be `NULL` for other types (enforced by check).                                                                               |
-| `days_of_week`                      | `smallint[]`  | For `weekly`: subset of 0–6 (0=Sunday), non-empty; NULL otherwise. DB check validates range/cardinality.                                                                                         |
-| `interval_hours`                    | `int`         | For `every_n_hours`: 1–24; NULL otherwise.                                                                                                                                                       |
-| `timezone`                          | `text`        | NOT NULL — IANA zone in effect at creation (provenance; effective zone resolved per ARCHITECTURE §7.2).                                                                                          |
-| `start_at`                          | `timestamptz` | NOT NULL DEFAULT now(). Occurrences generated from max(start_at, medication start).                                                                                                              |
-| `end_at`                            | `timestamptz` | Nullable, `CHECK (end_at >= start_at)`.                                                                                                                                                          |
-| `is_active`                         | `boolean`     | NOT NULL DEFAULT `true`. Partial unique index: one active schedule per medication.                                                                                                               |
-| `version`, `deleted_at`, timestamps |               | Standard.                                                                                                                                                                                        |
+One medication has at most one active schedule (partial unique index). The save function also refuses a second current schedule, paused ones included, so the app shows one per medication.
 
-Indexes: `(user_id, medication_id)`, partial unique `(medication_id) WHERE is_active AND deleted_at IS NULL`.
+| Column | Type | Constraints / notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. Unique with `user_id` (target of the slots' foreign key). |
+| `medication_id`, `user_id` | `uuid` | NOT NULL. Composite FK → `medications(id, user_id) ON DELETE CASCADE`, so the owner always matches. `user_id` defaults to `auth.uid()` and is not client-writable; also FK → `profiles`. |
+| `frequency_type` | `text` | `daily`, `weekly` or `interval_days`. "Once" is `daily` with `end_date = start_date`. |
+| `interval_days` | `integer` | 1–90; present only for `interval_days`. Counted in calendar days from `start_date`. |
+| `days_of_week` | `smallint[]` | 1–7 distinct values 0–6 (0 = Sunday); present only for `weekly`. |
+| `timezone_mode` | `text` | `home` or `device` (ARCHITECTURE §7). |
+| `timezone` | `text` | IANA zone at creation. Provenance only; never used to calculate; immutable. |
+| `start_date`, `end_date` | `date` | Local dates, both inclusive; end is optional and not before start. |
+| `is_active` | `boolean` | `false` = paused. |
+| `effective_from` | `timestamptz` | Set by trigger when timing changes or the schedule resumes. Nothing is scheduled before it. Not client-writable. |
+| `version`, `deleted_at`, timestamps | | Standard. A deleted schedule is final. |
 
 ### 2.4 `schedule_slots`
 
-| Column                              | Type      | Constraints / notes                                                             |
-| ----------------------------------- | --------- | ------------------------------------------------------------------------------- |
-| `id`                                | `uuid`    | PK.                                                                             |
-| `schedule_id`                       | `uuid`    | NOT NULL, FK → `medication_schedules(id) ON DELETE CASCADE`.                    |
-| `user_id`                           | `uuid`    | NOT NULL denormalized, FK → `profiles(id) ON DELETE CASCADE`.                   |
-| `local_time`                        | `time`    | NOT NULL — **wall-clock** time in the effective timezone (never a UTC instant). |
-| `label`                             | `text`    | Nullable ≤ 60 chars (e.g. “with breakfast”).                                    |
-| `sort_order`                        | `int`     | NOT NULL DEFAULT 0.                                                             |
-| `is_active`                         | `boolean` | NOT NULL DEFAULT `true`.                                                        |
-| `version`, `deleted_at`, timestamps |           | Standard. Unique `(schedule_id, local_time)` among active rows (partial index). |
+| Column | Type | Constraints / notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. Permanent: part of the occurrence identity. |
+| `schedule_id`, `user_id` | `uuid` | NOT NULL. Composite FK → `medication_schedules(id, user_id) ON DELETE CASCADE`. |
+| `local_time` | `time` | Wall-clock, whole minutes, before 24:00. Unique per schedule among current slots. |
+| `label` | `text` | Nullable ≤ 60 chars (e.g. "with breakfast"). |
+| `sort_order` | `integer` | Display order. |
+| `is_active` | `boolean` | Reserved; the app does not switch single slots off. |
+| `effective_from` | `timestamptz` | As above, for this slot's time only. |
+| `version`, `deleted_at`, timestamps | | Standard. |
+
+**Integrity triggers (Phase 4).** Violations raise SQLSTATE `PT409`, which the API returns as HTTP 409.
+
+- An update must raise `version` by exactly 1.
+- A slot can change only in the same transaction as its schedule, so the schedule's version always covers its slots.
+- Starting or resuming a schedule needs an active, not deleted medication.
+- Archiving a medication pauses its schedule (restoring does not resume it). Deleting a medication deletes its schedules; deleting a schedule deletes its slots.
+
+**`save_medication_schedule(…)`** saves a schedule and all its slots (1–24) or nothing. It is `SECURITY INVOKER`: RLS and column grants apply to the caller.
 
 ### 2.5 `dose_logs`
 
@@ -122,7 +130,7 @@ Constraints/indexes:
 - `(user_id, scheduled_at)`, `(user_id, status, scheduled_at)` for Today/history/adherence queries.
 - No unique constraint on `scheduled_at` (explicitly rejected — identity is `occurrence_id`).
 
-`occurrence_id` generation (scheduled): UUIDv5 over `medication_id|schedule_slot_id|scheduled_local_date|scheduled_local_time` (lowercase hex, `|`-joined) under the app namespace UUID finalized in Phase 1 and recorded here by amendment. Excludes timezone/`scheduled_at` so the same intended dose is identical under either timezone mode. Ad-hoc: UUIDv4.
+`occurrence_id` generation (scheduled; `scheduled_local_time` is always hashed as `HH:mm`, never the `HH:mm:ss` Postgres returns): UUIDv5 over `medication_id|schedule_slot_id|scheduled_local_date|scheduled_local_time` (lowercase hex, `|`-joined) under the app namespace UUID finalized in Phase 1 and recorded here by amendment. Excludes timezone/`scheduled_at` so the same intended dose is identical under either timezone mode. Ad-hoc: UUIDv4.
 
 ### 2.6 `dose_status_history` (immutable audit)
 

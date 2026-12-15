@@ -10,6 +10,7 @@ import { Button, Card, ConfirmDialog, ScreenHeader, Text, useToast } from '../..
 import { FORM_LABELS, formatStrength, ROUTE_LABELS } from '../../domain/medication';
 import { formatDate, formatDateTime } from '../../lib/date';
 import { useTheme } from '../../theme/useTheme';
+import { ScheduleSection } from '../schedules/ScheduleSection';
 import {
   medicationErrorMessage,
   useDeleteMedication,
@@ -109,36 +110,42 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
           <Detail label="Instructions" value={m.instructions} />
           <Detail label="Notes" value={m.notes} />
         </Card>
+        <ScheduleSection medication={m} />
         <Text variant="caption" color="secondary">
           Last updated {formatDateTime(m.updatedAt)}
         </Text>
         <Button
-          title="Edit"
+          title="Edit medication"
           disabled={busy}
           onPress={() => router.push({ pathname: '/medication/edit/[id]', params: { id: m.id } })}
         />
         {m.isActive ? (
           <Button
-            title="Archive"
+            title="Archive medication"
             variant="secondary"
             disabled={busy}
             onPress={() => setConfirm('archive')}
           />
         ) : (
           <Button
-            title="Restore"
+            title="Restore medication"
             variant="secondary"
             disabled={busy}
             loading={setActive.isPending}
             onPress={() => changeActive(true)}
           />
         )}
-        <Button title="Delete" variant="ghost" disabled={busy} onPress={() => setConfirm('delete')} />
+        <Button
+          title="Delete medication"
+          variant="ghost"
+          disabled={busy}
+          onPress={() => setConfirm('delete')}
+        />
       </ScrollView>
       <ConfirmDialog
         visible={confirm === 'archive'}
         title="Archive this medication?"
-        message="It moves out of your active list. Its details are kept, and you can restore it at any time."
+        message="It moves out of your active list. Its details are kept, any schedule is paused, and you can restore it at any time."
         confirmLabel="Archive"
         busy={setActive.isPending}
         onConfirm={() => changeActive(false)}
@@ -147,7 +154,7 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
       <ConfirmDialog
         visible={confirm === 'delete'}
         title="Delete this medication?"
-        message="It disappears from your lists and you can’t restore it in the app. If you’ve just stopped taking it, archive it instead."
+        message="It disappears from your lists along with its schedule, and you can’t restore it in the app. If you’ve just stopped taking it, archive it instead."
         confirmLabel="Delete"
         destructive
         busy={remove.isPending}

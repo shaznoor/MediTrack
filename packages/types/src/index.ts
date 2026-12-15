@@ -37,7 +37,8 @@ export type MedicationRoute =
   | 'vaginal'
   | 'other';
 
-export type FrequencyType = 'daily' | 'weekly' | 'interval_days' | 'every_n_hours';
+/** "Once" is a daily schedule that starts and ends on the same date. */
+export type FrequencyType = 'daily' | 'weekly' | 'interval_days';
 export type DoseStatus = 'pending' | 'taken' | 'skipped' | 'snoozed' | 'missed';
 export type OccurrenceKind = 'scheduled' | 'adhoc';
 export type DevicePlatform = 'ios' | 'android' | 'web';
@@ -84,22 +85,26 @@ export interface Medication extends SyncableFields {
   isActive: boolean;
 }
 
-/** medication_schedules — §2.3. `timezone` is creation-time provenance. */
+/** medication_schedules — §2.3. One plan; its version covers its slots too. */
 export interface MedicationSchedule extends SyncableFields {
   id: UUID;
   medicationId: UUID;
   userId: UUID;
   frequencyType: FrequencyType;
-  intervalDays: number | null;
+  intervalDays: number | null; // interval_days only
   daysOfWeek: number[] | null; // 0=Sunday..6, weekly only
-  intervalHours: number | null; // every_n_hours only
+  timezoneMode: TimezoneMode;
+  /** Zone in effect at creation. Provenance only: never used to calculate. */
   timezone: string;
-  startAt: ISODateTime;
-  endAt: ISODateTime | null;
+  startDate: ISODate;
+  endDate: ISODate | null;
+  /** false = paused. */
   isActive: boolean;
+  /** Set by the database when timing changes or the schedule resumes; nothing is scheduled before it. */
+  effectiveFrom: ISODateTime;
 }
 
-/** schedule_slots — §2.4. `localTime` is wall-clock, never a UTC instant. */
+/** schedule_slots — §2.4. `localTime` is wall-clock "HH:mm", never a UTC instant. */
 export interface ScheduleSlot extends SyncableFields {
   id: UUID;
   scheduleId: UUID;
@@ -108,6 +113,12 @@ export interface ScheduleSlot extends SyncableFields {
   label: string | null;
   sortOrder: number;
   isActive: boolean;
+  effectiveFrom: ISODateTime;
+}
+
+/** A schedule with its current (not deleted) slots in time order. */
+export interface ScheduleWithSlots extends MedicationSchedule {
+  slots: ScheduleSlot[];
 }
 
 /**

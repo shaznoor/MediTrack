@@ -1,3 +1,6 @@
 packages:
   - "apps/*"
   - "packages/*"
+# Install scripts run only when allowed here. The watcher (pulled in by test tooling) works without its own.
+allowBuilds:
+  "@parcel/watcher": false

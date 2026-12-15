@@ -125,7 +125,12 @@ export default function SettingsScreen() {
         timezoneMode: mode,
       });
       setProfile(updated);
-      toast(mode === 'home' ? 'Doses now follow your home timezone.' : 'Doses now follow this device.', 'success');
+      toast(
+        mode === 'home'
+          ? 'New schedules will follow your home timezone.'
+          : 'New schedules will follow this device.',
+        'success',
+      );
     } catch (e) {
       handleError(e);
     } finally {
@@ -359,8 +364,9 @@ export default function SettingsScreen() {
           </View>
           <Text variant="caption" color="secondary">
             {profile.timezoneMode === 'home'
-              ? 'Dose times stay anchored to your home timezone while travelling.'
-              : 'Dose times follow this device’s current timezone.'}
+              ? 'New schedules keep to your home timezone while you travel.'
+              : 'New schedules follow this device’s current timezone.'}{' '}
+            Schedules you already have keep their own setting.
           </Text>
         </Card>
 

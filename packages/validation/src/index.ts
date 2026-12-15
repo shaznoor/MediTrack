@@ -81,9 +81,7 @@ export const onboardingSchema = z.object({
 });
 export type OnboardingInput = z.infer<typeof onboardingSchema>;
 
-const localTimeSchema = z
-  .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'Use HH:mm format');
+const localTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Choose a time');
 
 export const medicationFormSchema = z.enum([
   'tablet',
@@ -173,31 +171,77 @@ export type MedicationFormValues = z.input<typeof medicationInputSchema>;
 /** Validated values, ready to store. */
 export type MedicationInput = z.output<typeof medicationInputSchema>;
 
+export const MAX_SLOTS = 24;
+export const MAX_INTERVAL_DAYS = 90;
+
+/** Whether any of the weekdays (0=Sunday) falls within the dates; a null end never ends. */
+export function hasMatchingDate(start: string, end: string | null, weekdays: number[]): boolean {
+  if (end === null) return weekdays.length > 0;
+  const from = Date.parse(`${start}T00:00:00Z`);
+  const to = Date.parse(`${end}T00:00:00Z`);
+  for (let i = 0, t = from; i < 7 && t <= to; i++, t += 86_400_000) {
+    if (weekdays.includes(new Date(t).getUTCDay())) return true;
+  }
+  return false;
+}
+
+/**
+ * Add/edit schedule form (DATABASE_SCHEMA §2.3–2.4). Input is what the form
+ * holds; output is what is stored, with only the fields the pattern uses.
+ */
 export const scheduleInputSchema = z
   .object({
-    frequencyType: z.enum(['daily', 'weekly', 'interval_days', 'every_n_hours']),
-    intervalDays: z.number().int().min(1).max(90).nullable().optional(),
-    daysOfWeek: z
-      .array(z.number().int().min(0).max(6))
-      .nonempty('Pick at least one day')
-      .nullable()
-      .optional(),
-    intervalHours: z.number().int().min(1).max(24).nullable().optional(),
-    timezone: ianaTimezoneSchema,
+    repeat: z.enum(['once', 'daily', 'weekly', 'interval_days']),
+    intervalDays: z.string().trim(),
+    daysOfWeek: z.array(z.number().int().min(0).max(6)),
     slots: z
-      .array(z.object({ localTime: localTimeSchema, label: z.string().max(60).optional() }))
-      .min(1),
+      .array(
+        z.object({
+          /** Existing slot this row came from; null for a new row. */
+          slotId: z.string().nullable(),
+          localTime: localTimeSchema,
+          label: optionalText(60, 'Label'),
+        }),
+      )
+      .min(1, 'Add at least one time')
+      .max(MAX_SLOTS, `A schedule can have at most ${MAX_SLOTS} times`),
+    timezoneMode: timezoneModeSchema,
+    startDate: optionalDate,
+    endDate: optionalDate,
   })
-  .refine((v) => v.frequencyType !== 'interval_days' || typeof v.intervalDays === 'number', {
-    message: 'Interval days is required',
-    path: ['intervalDays'],
+  .superRefine((v, ctx) => {
+    const issue = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: 'custom', path, message });
+    if (!v.startDate) issue(['startDate'], v.repeat === 'once' ? 'Choose a date' : 'Choose a start date');
+    const end = v.repeat === 'once' ? null : v.endDate;
+    const badRange = !!v.startDate && !!end && end < v.startDate;
+    if (badRange) issue(['endDate'], 'End date must be on or after the start date');
+    if (v.repeat === 'interval_days') {
+      const n = /^\d{1,3}$/.test(v.intervalDays) ? Number(v.intervalDays) : 0;
+      if (n < 1 || n > MAX_INTERVAL_DAYS) {
+        issue(['intervalDays'], `Enter a whole number from 1 to ${MAX_INTERVAL_DAYS}`);
+      }
+    }
+    if (v.repeat === 'weekly') {
+      if (v.daysOfWeek.length === 0) issue(['daysOfWeek'], 'Choose at least one day');
+      else if (v.startDate && !badRange && !hasMatchingDate(v.startDate, end, v.daysOfWeek)) {
+        issue(['daysOfWeek'], 'None of these days falls between the start and end dates');
+      }
+    }
+    const seen = new Set<string>();
+    v.slots.forEach((s, i) => {
+      if (seen.has(s.localTime)) issue(['slots', i, 'localTime'], 'This time is already in the list');
+      seen.add(s.localTime);
+    });
   })
-  .refine((v) => v.frequencyType !== 'weekly' || (v.daysOfWeek?.length ?? 0) > 0, {
-    message: 'Pick at least one weekday',
-    path: ['daysOfWeek'],
-  })
-  .refine((v) => v.frequencyType !== 'every_n_hours' || typeof v.intervalHours === 'number', {
-    message: 'Interval hours is required',
-    path: ['intervalHours'],
-  });
-export type ScheduleInput = z.infer<typeof scheduleInputSchema>;
+  .transform((v) => ({
+    frequencyType: v.repeat === 'once' ? ('daily' as const) : v.repeat,
+    intervalDays: v.repeat === 'interval_days' ? Number(v.intervalDays) : null,
+    daysOfWeek: v.repeat === 'weekly' ? [...new Set(v.daysOfWeek)].sort((a, b) => a - b) : null,
+    timezoneMode: v.timezoneMode,
+    startDate: v.startDate as string,
+    endDate: v.repeat === 'once' ? (v.startDate as string) : v.endDate,
+    slots: [...v.slots].sort((a, b) => a.localTime.localeCompare(b.localTime)),
+  }));
+export type ScheduleFormValues = z.input<typeof scheduleInputSchema>;
+export type ScheduleInput = z.output<typeof scheduleInputSchema>;

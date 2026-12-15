@@ -129,13 +129,23 @@ export interface OccurrenceIdentityInput {
   scheduledLocalTime: string; // HH:mm[:ss] wall-clock
 }
 
+/**
+ * "HH:mm". Postgres returns `time` as "08:00:00" while forms produce "08:00";
+ * hashing either as-is would give one dose two identities.
+ */
+export function canonicalLocalTime(time: string): string {
+  const m = /^((?:[01]\d|2[0-3]):[0-5]\d)(?::00(?:\.0+)?)?$/.exec(time);
+  if (!m?.[1]) throw new RangeError('Invalid local time');
+  return m[1];
+}
+
 /** Canonical tuple per DATABASE_SCHEMA §2.5 — pipe-joined, lowercase IDs. */
 export function canonicalOccurrenceTuple(input: OccurrenceIdentityInput): string {
   return [
     input.medicationId.toLowerCase(),
     input.scheduleSlotId.toLowerCase(),
     input.scheduledLocalDate,
-    input.scheduledLocalTime,
+    canonicalLocalTime(input.scheduledLocalTime),
   ].join('|');
 }
 

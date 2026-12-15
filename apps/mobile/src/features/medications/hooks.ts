@@ -10,6 +10,7 @@ import {
 import { logger } from '../../lib/logger';
 import { getSupabaseClient } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/auth-store';
+import { schedulesKey } from '../schedules/hooks';
 
 const repository = createSupabaseMedicationRepository(getSupabaseClient, (kind, op) =>
   logger.warn('medication_error', { op, kind }),
@@ -95,12 +96,18 @@ export function useUpdateMedication() {
 }
 
 export function useSetMedicationActive() {
-  const onSuccess = useStoreResult();
+  const userId = useUserId();
+  const client = useQueryClient();
+  const store = useStoreResult();
   const onError = useRefreshOnStale();
   return useMutation({
     mutationFn: (v: { medication: Medication; active: boolean }) =>
       repository.setActive(v.medication.id, v.medication.version, v.active),
-    onSuccess,
+    onSuccess: (m) => {
+      store(m);
+      // The database pauses the schedule together with its medication.
+      void client.invalidateQueries({ queryKey: schedulesKey(userId) });
+    },
     onError,
   });
 }

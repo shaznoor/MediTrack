@@ -33,7 +33,11 @@ Deliverables: `README.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, `d
 
 **Status (2026-12-15):** the owner narrowed Phase 3 to medicine management only. Mobile list/add/details/edit/archive/restore/soft delete, shared validation, repository and tests are in place. Migration `20261215120000_medications.sql` was applied to `meditrack-dev` on 2026-12-15 with owner approval. Details: PHASE_3_REPORT.md.
 
-**Renumbering (owner brief, 2026-12-15):** medication scheduling is Phase 4, and offline storage/sync is Phase 6. The remaining items below (notifications, dose tracking, history/calendar/adherence, web landing) and the former Phase 4 release work have not been given new numbers; confirm them before Phase 4 starts. Phase numbers elsewhere in the Phase 0 documents follow the original plan.
+**Renumbering (owner brief, 2026-12-15):** medication scheduling is Phase 4, and offline storage/sync is Phase 6. The remaining items below (notifications, dose tracking, history/calendar/adherence, web landing) and the former Phase 4 release work have not been given new numbers; confirm them before the next phase starts. Phase numbers elsewhere in the Phase 0 documents follow the original plan.
+
+## Phase 4 — Medication scheduling engine ✅ (implemented on mobile; accepted by the owner 2026-12-15)
+
+**Status (2026-12-15):** recurrence, timezone and clock-change handling, deterministic occurrences, schedule tables with RLS and database-enforced versions, and the scheduling screens are in place and tested locally. Migration `20261216120000_medication_schedules.sql` was applied to `meditrack-dev` on 2026-12-15 with owner approval. Details: PHASE_4_REPORT.md.
 
 ## Remaining scope of the original Phase 3 — schedules, notifications, offline sync; history/calendar/adherence; web landing
 

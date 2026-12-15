@@ -35,3 +35,7 @@ export const formatDate = (isoDate: string): string => format(parseISO(isoDate),
 
 /** "15 Dec 2026, 14:05" in the device's timezone. */
 export const formatDateTime = (iso: string): string => format(parseISO(iso), 'd MMM yyyy, HH:mm');
+
+/** "Tue 15 Dec 2026" from a date-only value. */
+export const formatWeekday = (isoDate: string): string =>
+  format(parseISO(isoDate), 'EEE d MMM yyyy');
