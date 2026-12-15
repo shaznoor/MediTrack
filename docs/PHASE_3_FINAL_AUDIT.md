@@ -2,9 +2,71 @@
 
 Date: 2026-12-15 · Scope: uncommitted Phase 3 working tree on top of `cab0abb`, and the `meditrack-dev` database.
 
-> **Follow-up after the audit (2026-12-15): A1 fixed.** A retried add now updates the earlier attempt only if it is still at version 1; otherwise it reports a conflict and writes nothing. The Add screen offers "Open the saved version" or "Keep what I typed". Covered by a new automated test, and the original failure was replayed against a throwaway database: the newer edit was kept. Replayed on the phone too (Expo Go, throwaway database): the message and both choices work. That check also showed the list going stale after a failed add; it now reloads after a failed add or an edit conflict. A2–A6 are unchanged. The audit below is left as written, so its line numbers and A1 findings describe the code before this fix.
+## Closure status (2026-12-15, checked against commit `e5139fd`)
 
-## 1. Verdict: PASS WITH ISSUES
+**Current verdict: ready for owner acceptance.** No open blocker. A2, A3, A5, A6 and A7 are proposed as accepted known issues, pending the owner's decision. Two manual checks on `meditrack-dev` are still recommended (below).
+
+This section is current. Everything from section 1 onwards is the original audit, kept as written; its A1 and A4 findings and its line numbers describe the code before the fix and commit. The independence caveat in section 1 also applies here.
+
+### A1 — fixed
+
+| Check | Result | Evidence in current code |
+| --- | --- | --- |
+| A retried add writes only if the record is still at version 1 | Yes | `medication-repository.ts:219–220`; the write itself also filters on `version = 1` (`:177`), so a change landing in between is caught |
+| A newer version is never written to | Yes | `:219` raises a conflict before any write. If the stored record already matches what was typed, it is returned without writing (`:218`) |
+| The conflict reaches the UI with the current record | Yes | `:186`, `:219` → `AddMedicationScreen.tsx:23–25` |
+| Both choices are offered | Yes | `AddMedicationScreen.tsx:50–64`. "Keep what I typed" needs a second Save, which is version-checked (`:81`) and can conflict again |
+| The list reloads | Yes, after any failed add (`hooks.ts:82`) and after an edit conflict (`hooks.ts:63–72`, `:88`) | See A7 for the case not covered |
+| Regression test | Passes | `medications.test.mjs:268`: no write is attempted on a newer version, and a last-moment change is still a conflict |
+
+Also replayed earlier the same day on a phone (Expo Go, throwaway database): the message, both choices and the list reload worked. The list reload has no automated test.
+
+The fix relies on every writer raising the version. Until A2 is done, a direct API write that skips the version would still look untouched.
+
+### Known issues
+
+| ID | Severity | Status | Proposed handling |
+| --- | --- | --- | --- |
+| A1 | Medium | **Fixed** | — |
+| A2: database does not enforce version checks | Medium | Open | Defer: first task of Phase 4, before other tables copy the pattern. Must precede sync or a second client |
+| A3: medications beyond 1,000 are missing without warning | Low | Open | Accept; warn or page later. Dose history needs paging from the start |
+| A4: work not committed | Process | **Resolved** (`e5139fd`) | — |
+| A5: a medication deleted elsewhere can stay visible if already open | Low | Open, not reproduced | Accept; fix with the next change to that screen |
+| A6: no automated tests for hooks or screens | Low | Open | Accept; needs a decision on a test library |
+| A7 (new): after an **edit** whose reply is lost, the list is not reloaded, so it may show the old text until it next refreshes | Low | Open, from code reading | Accept; display only, no data is lost |
+
+### Test results
+
+| Command | Result |
+| --- | --- |
+| `pnpm turbo typecheck lint test --force` | Pass: 14/14 tasks, none cached |
+| Medication tests | 23/23, none skipped, including the A1 regression test |
+| `pnpm test:db` | 40/40 on a throwaway PostgreSQL 16 container |
+
+Not re-run: web build and `expo-doctor`.
+
+### Git
+
+- Branch `master`. Phase 3 is commit `e5139fd` (42 files), already pushed to `origin/master` at the owner's request before this checklist. It was not amended, so its message is "Phase 3: medicine management".
+- The working tree was clean before this report was updated. `git diff --check` found no problems in it or in the Phase 3 commit.
+- All 42 files belong to Phase 3. Two Phase 2 files were changed for it: `auth-utils.ts` (allows the medication screens) and `AppProviders.tsx` (clears cached data when the user changes). The three Phase 2 migrations are untouched.
+- A pattern scan of the full history found no keys, tokens or passwords. No real `.env` file, build output or temporary file is tracked; only the `.env.example` templates.
+
+### Migration
+
+Read-only check of `meditrack-dev`: `20261215120000_medications` is recorded as applied, and its recorded SQL has the same hash as the repository file (ignoring whitespace and semicolons). RLS is on with three owner-only policies; clients cannot delete rows or change the owner; signed-out users have no access.
+
+### Remaining manual verification
+
+1. On `meditrack-dev` from the phone: edit, archive, restore and delete. Only list and add have been tried there.
+2. On `meditrack-dev`: two accounts cannot see each other's medications.
+3. iOS, light mode, screen reader, large text, and a standalone build.
+4. The hosted API row limit (Dashboard → API settings).
+5. Delete the "Testacillin" test entry; still present.
+
+Phase 4 has not been started.
+
+## 1. Original audit verdict: PASS WITH ISSUES
 
 Database security, archive/delete behaviour and the phase boundary hold up. One concurrency requirement **fails**: retrying an "add" whose reply was lost can silently overwrite a newer change (A1). It is narrow, reproducible, and should be fixed before acceptance.
 
