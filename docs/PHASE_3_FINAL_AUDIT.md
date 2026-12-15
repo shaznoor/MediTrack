@@ -4,7 +4,7 @@ Date: 2026-12-15 · Scope: uncommitted Phase 3 working tree on top of `cab0abb`,
 
 ## Closure status (2026-12-15, checked against commit `e5139fd`)
 
-**Current verdict: ready for owner acceptance.** No open blocker. A2, A3, A5, A6 and A7 are proposed as accepted known issues, pending the owner's decision. Two manual checks on `meditrack-dev` are still recommended (below).
+**Current verdict: ready for owner acceptance.** No open blocker. A2, A3, A5, A6 and A7 are proposed as accepted known issues, pending the owner's decision. One manual check on `meditrack-dev` is still recommended: two-account isolation (below).
 
 This section is current. Everything from section 1 onwards is the original audit, kept as written; its A1 and A4 findings and its line numbers describe the code before the fix and commit. The independence caveat in section 1 also applies here.
 
@@ -45,6 +45,19 @@ The fix relies on every writer raising the version. Until A2 is done, a direct A
 
 Not re-run: web build and `expo-doctor`.
 
+### Phone test on `meditrack-dev`
+
+Run on 2026-12-15 from a POCO C71 (Android 15, Expo Go 58) as a guest, using one fictional entry. Each step was confirmed in the database with a read-only query.
+
+| Action | On the phone | In the database |
+| --- | --- | --- |
+| Edit | Generic name and strength saved and shown | Values stored, version 1 → 2 |
+| Archive | Confirmation, then moved from Active to Archived | `is_active` false, details kept, version 3 |
+| Restore | Back in Active | `is_active` true, version 4 |
+| Delete | Confirmation, then gone, also after a refresh | `deleted_at` set, row kept, version 5 |
+
+No errors were logged. Edit conflicts were not repeated on `meditrack-dev`; they were tested on the phone against a throwaway database.
+
 ### Git
 
 - Branch `master`. Phase 3 is commit `e5139fd` (42 files), already pushed to `origin/master` at the owner's request before this checklist. It was not amended, so its message is "Phase 3: medicine management".
@@ -58,11 +71,9 @@ Read-only check of `meditrack-dev`: `20261215120000_medications` is recorded as 
 
 ### Remaining manual verification
 
-1. On `meditrack-dev` from the phone: edit, archive, restore and delete. Only list and add have been tried there.
-2. On `meditrack-dev`: two accounts cannot see each other's medications.
-3. iOS, light mode, screen reader, large text, and a standalone build.
-4. The hosted API row limit (Dashboard → API settings).
-5. Delete the "Testacillin" test entry; still present.
+1. On `meditrack-dev`: two accounts cannot see each other's medications.
+2. iOS, light mode, screen reader, large text, and a standalone build.
+3. The hosted API row limit (Dashboard → API settings).
 
 Phase 4 has not been started.
 
