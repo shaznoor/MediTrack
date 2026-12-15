@@ -9,6 +9,10 @@ export type IconName =
   | 'check'
   | 'close'
   | 'chevron-forward'
+  | 'chevron-back'
+  | 'chevron-down'
+  | 'chevrons-back'
+  | 'chevrons-forward'
   | 'medical'
   | 'time'
   | 'bell'
@@ -27,6 +31,10 @@ const IONICON_MAP: Partial<Record<IconName, keyof typeof Ionicons.glyphMap>> = {
   check: 'checkmark',
   close: 'close',
   'chevron-forward': 'chevron-forward',
+  'chevron-back': 'chevron-back',
+  'chevron-down': 'chevron-down',
+  'chevrons-back': 'play-back-outline',
+  'chevrons-forward': 'play-forward-outline',
   medical: 'medkit-outline',
   time: 'time-outline',
   bell: 'notifications-outline',

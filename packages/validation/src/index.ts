@@ -93,38 +93,85 @@ export const medicationFormSchema = z.enum([
   'injection',
   'patch',
   'drops',
+  'cream',
   'other',
 ]);
 
-/** Shape-only; medication CRUD screens land in a later phase. */
+export const medicationRouteSchema = z.enum([
+  'oral',
+  'sublingual',
+  'topical',
+  'transdermal',
+  'inhalation',
+  'injection',
+  'ophthalmic',
+  'otic',
+  'nasal',
+  'rectal',
+  'vaginal',
+  'other',
+]);
+
+/** Optional free text: trimmed, and blank means "not specified" (null). */
+const optionalText = (max: number, label: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, `${label} can be at most ${max} characters`)
+    .transform((v) => (v === '' ? null : v));
+
+const isCalendarDate = (v: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
+const optionalDate = z
+  .string()
+  .nullable()
+  .refine((v) => v === null || isCalendarDate(v), 'Choose a valid date');
+
+/**
+ * Add/edit medication form (DATABASE_SCHEMA §2.2). Input is what the form
+ * fields hold; output is what the repository stores. Only the name is
+ * required. Nothing here checks whether a strength is medically sensible.
+ */
 export const medicationInputSchema = z
   .object({
-    name: z.string().trim().min(1, 'Name is required').max(120),
-    genericName: z.string().trim().max(120).nullable().optional(),
-    dosageAmount: z.number().positive().nullable().optional(),
-    dosageUnit: z.string().trim().max(20).nullable().optional(),
-    form: medicationFormSchema.default('other'),
-    instructions: z.string().max(500).nullable().optional(),
-    color: z
+    name: z
       .string()
-      .regex(/^#[0-9a-fA-F]{6}$/, 'Use a #RRGGBB colour')
-      .nullable()
-      .optional(),
-    notes: z.string().max(1000).nullable().optional(),
-    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
-    endDate: z
+      .trim()
+      .min(1, 'Enter the medication name')
+      .max(120, 'Name can be at most 120 characters'),
+    genericName: optionalText(120, 'Generic name'),
+    // Plain digits only: "1,000" or "2,5" is ambiguous, so it is refused, never guessed.
+    dosageAmount: z
       .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
-      .nullable()
-      .optional(),
-    quantityRemaining: z.number().int().min(0).nullable().optional(),
-    refillThreshold: z.number().int().min(0).nullable().optional(),
+      .trim()
+      .refine(
+        (v) => v === '' || (/^\d{1,7}(\.\d{1,3})?$/.test(v) && Number(v) > 0),
+        'Enter a number such as 500 or 2.5',
+      )
+      .transform((v) => (v === '' ? null : Number(v))),
+    dosageUnit: optionalText(20, 'Unit'),
+    form: medicationFormSchema.nullable(),
+    route: medicationRouteSchema.nullable(),
+    instructions: optionalText(500, 'Instructions'),
+    notes: optionalText(1000, 'Notes'),
+    startDate: optionalDate,
+    endDate: optionalDate,
   })
-  .refine((v) => !v.endDate || !v.startDate || v.endDate >= v.startDate, {
-    message: 'End date must be on or after start date',
+  .refine((v) => v.dosageUnit === null || v.dosageAmount !== null, {
+    message: 'Enter the amount for this unit',
+    path: ['dosageAmount'],
+  })
+  .refine((v) => !v.startDate || !v.endDate || v.endDate >= v.startDate, {
+    message: 'End date must be on or after the start date',
     path: ['endDate'],
   });
-export type MedicationInput = z.infer<typeof medicationInputSchema>;
+/** Form field values (before parsing). */
+export type MedicationFormValues = z.input<typeof medicationInputSchema>;
+/** Validated values, ready to store. */
+export type MedicationInput = z.output<typeof medicationInputSchema>;
 
 export const scheduleInputSchema = z
   .object({

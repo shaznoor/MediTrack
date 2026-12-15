@@ -38,23 +38,26 @@ One row per `auth.users` row, created by a `SECURITY DEFINER` trigger on signup 
 | Column                              | Type            | Constraints / notes                                                                                                        |
 | ----------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `id`                                | `uuid`          | PK.                                                                                                                        |
-| `user_id`                           | `uuid`          | NOT NULL, FK → `profiles(id) ON DELETE CASCADE`.                                                                           |
-| `name`                              | `text`          | NOT NULL, `CHECK (char_length(name) BETWEEN 1 AND 120)`.                                                                   |
-| `generic_name`                      | `text`          | Nullable.                                                                                                                  |
+| `user_id` | `uuid` | NOT NULL DEFAULT `auth.uid()`, FK → `profiles(id) ON DELETE CASCADE`. Clients hold no INSERT/UPDATE privilege on it: the owner always comes from the session. |
+| `name` | `text` | NOT NULL, at most 120 chars, not blank. |
+| `generic_name` | `text` | Nullable ≤ 120 chars. |
 | `dosage_amount`                     | `numeric(10,3)` | Nullable, `CHECK (dosage_amount > 0)` when present.                                                                        |
 | `dosage_unit`                       | `text`          | Nullable (e.g. `mg`, `mcg`, `ml`, `units`) — free text capped at 20 chars; enum deferred.                                  |
-| `form`                              | `text`          | NOT NULL DEFAULT `'other'`, `CHECK (form IN ('tablet','capsule','liquid','inhaler','injection','patch','drops','other'))`. |
+| `form` | `text` | Nullable (null = not specified), `CHECK (form IN ('tablet','capsule','liquid','inhaler','injection','patch','drops','cream','other'))`. |
+| `route` | `text` | Nullable, `CHECK (route IN ('oral','sublingual','topical','transdermal','inhalation','injection','ophthalmic','otic','nasal','rectal','vaginal','other'))`. |
 | `instructions`                      | `text`          | Nullable ≤ 500 chars (free text entered by the user; never generated advice).                                              |
 | `color`                             | `text`          | Nullable hex `#RRGGBB` (validated by Zod; DB check on pattern).                                                            |
-| `icon`                              | `text`          | Nullable icon key from the app's icon set.                                                                                 |
+| `icon` | `text` | Nullable icon key ≤ 40 chars. |
 | `notes`                             | `text`          | Nullable ≤ 1000 chars, user-private.                                                                                       |
-| `start_date`                        | `date`          | NOT NULL.                                                                                                                  |
+| `start_date` | `date` | Nullable (null = not specified). |
 | `end_date`                          | `date`          | Nullable, `CHECK (end_date >= start_date)`.                                                                                |
-| `is_active`                         | `boolean`       | NOT NULL DEFAULT `true`. Deactivated = no future occurrences/notifications; history retained.                              |
-| `quantity_remaining`                | `int`           | **Refill (MVP fields, ADR-009):** nullable, `CHECK (quantity_remaining >= 0)`.                                             |
-| `refill_threshold`                  | `int`           | Nullable, `CHECK (refill_threshold >= 0)`. Reminder surfaces when remaining ≤ threshold.                                   |
-| `last_refilled_at`                  | `timestamptz`   | Nullable bookkeeping.                                                                                                      |
+| `is_active` | `boolean` | NOT NULL DEFAULT `true`. `false` = **archived**: reversible, hidden from the default list, history retained, no future occurrences/notifications. Distinct from `deleted_at`. |
+| `quantity_remaining`                | `int`           | **Not created yet (inventory phase).** **Refill (MVP fields, ADR-009):** nullable, `CHECK (quantity_remaining >= 0)`.                                             |
+| `refill_threshold`                  | `int`           | **Not created yet (inventory phase).** Nullable, `CHECK (refill_threshold >= 0)`. Reminder surfaces when remaining ≤ threshold.                                   |
+| `last_refilled_at`                  | `timestamptz`   | **Not created yet (inventory phase).** Nullable bookkeeping.                                                                                                      |
 | `version`, `deleted_at`, timestamps |                 | Standard.                                                                                                                  |
+
+> **Phase 3 amendments (migration `20261215120000_medications.sql`, applied to dev 2026-12-15):** `route` and the `cream` form added; `form` and `start_date` made nullable so the app never assumes them; refill columns postponed. The table keeps its approved name `medications` (the Phase 3 brief says "medicines").
 
 Indexes: `(user_id, is_active)`, `(user_id, lower(name))` for search.
 

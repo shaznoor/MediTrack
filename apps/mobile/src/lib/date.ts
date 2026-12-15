@@ -1,3 +1,4 @@
+import { format, parseISO } from 'date-fns';
 import { formatInTimeZone, toZonedTime } from 'date-fns-tz';
 
 /** Device IANA timezone (e.g. "Asia/Karachi"). */
@@ -25,3 +26,12 @@ export function zonedParts(
     seconds: z.getSeconds(),
   };
 }
+
+/** Today's calendar date on this device (YYYY-MM-DD). */
+export const todayIso = (): string => format(new Date(), 'yyyy-MM-dd');
+
+/** "15 Dec 2026" from a date-only YYYY-MM-DD value (no timezone shift). */
+export const formatDate = (isoDate: string): string => format(parseISO(isoDate), 'd MMM yyyy');
+
+/** "15 Dec 2026, 14:05" in the device's timezone. */
+export const formatDateTime = (iso: string): string => format(parseISO(iso), 'd MMM yyyy, HH:mm');

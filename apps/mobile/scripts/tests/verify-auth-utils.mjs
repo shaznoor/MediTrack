@@ -182,6 +182,12 @@ check(
   mod.resolveAuthRoute({ ...authed, segmentPath: mod.segmentsToPath(['(tabs)']) }),
   null,
 );
+// Phase 3: medication screens sit outside the tabs and must not bounce.
+for (const segments of [['medication', 'new'], ['medication', '[id]'], ['medication', 'edit', '[id]']]) {
+  const segmentPath = mod.segmentsToPath(segments);
+  check(`authed on ${segmentPath} stays`, mod.resolveAuthRoute({ ...authed, segmentPath }), null);
+  check(`signed out on ${segmentPath} -> welcome`, mod.resolveAuthRoute({ ...base, segmentPath }), '/welcome');
+}
 // Regression guard: group-stripped pathname form (the old bug) would bounce.
 check(
   'group-stripped "login" is NOT treated as auth group',

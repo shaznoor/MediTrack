@@ -14,7 +14,28 @@ export type LocalTime = string; // HH:mm or HH:mm:ss, wall-clock
 export type TimezoneMode = 'home' | 'device';
 export type AppRole = 'user' | 'admin';
 export type MedicationForm =
-  'tablet' | 'capsule' | 'liquid' | 'inhaler' | 'injection' | 'patch' | 'drops' | 'other';
+  | 'tablet'
+  | 'capsule'
+  | 'liquid'
+  | 'inhaler'
+  | 'injection'
+  | 'patch'
+  | 'drops'
+  | 'cream'
+  | 'other';
+export type MedicationRoute =
+  | 'oral'
+  | 'sublingual'
+  | 'topical'
+  | 'transdermal'
+  | 'inhalation'
+  | 'injection'
+  | 'ophthalmic'
+  | 'otic'
+  | 'nasal'
+  | 'rectal'
+  | 'vaginal'
+  | 'other';
 
 export type FrequencyType = 'daily' | 'weekly' | 'interval_days' | 'every_n_hours';
 export type DoseStatus = 'pending' | 'taken' | 'skipped' | 'snoozed' | 'missed';
@@ -43,7 +64,7 @@ export interface UserProfile extends SyncableFields {
   onboardingCompletedAt: ISODateTime | null;
 }
 
-/** medications — §2.2 (refill kept as fields for MVP, ADR-009) */
+/** medications — §2.2. Null always means "not specified". Refill fields arrive with inventory. */
 export interface Medication extends SyncableFields {
   id: UUID;
   userId: UUID;
@@ -51,17 +72,16 @@ export interface Medication extends SyncableFields {
   genericName: string | null;
   dosageAmount: number | null;
   dosageUnit: string | null;
-  form: MedicationForm;
+  form: MedicationForm | null;
+  route: MedicationRoute | null;
   instructions: string | null;
   color: string | null; // #RRGGBB
   icon: string | null;
   notes: string | null;
-  startDate: ISODate;
+  startDate: ISODate | null;
   endDate: ISODate | null;
+  /** false = archived (reversible). Deletion is `deletedAt`. */
   isActive: boolean;
-  quantityRemaining: number | null;
-  refillThreshold: number | null;
-  lastRefilledAt: ISODateTime | null;
 }
 
 /** medication_schedules — §2.3. `timezone` is creation-time provenance. */

@@ -29,7 +29,13 @@ Deliverables: `README.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, `d
 - **Today screen** fully wired: timeline of today's doses (both timezone modes), quick status actions, empty/permission-denied states, sync/conflict indicators.
 - **Exit criteria:** offline creation of schedule + doses syncs without duplicates (retries, two-device materialization test); killing/relaunching the app and changing device timezone in `device` mode re-anchors correctly; notifications verified on physical Android + iOS (incl. denied-permission and inexact-alarm paths).
 
-## Phase 3 — Medications, schedules, notifications, offline sync; history/calendar/adherence; web landing
+## Phase 3 — Medicine management ✅ (implemented on mobile; awaiting owner review)
+
+**Status (2026-12-15):** the owner narrowed Phase 3 to medicine management only. Mobile list/add/details/edit/archive/restore/soft delete, shared validation, repository and tests are in place. Migration `20261215120000_medications.sql` was applied to `meditrack-dev` on 2026-12-15 with owner approval. Details: PHASE_3_REPORT.md.
+
+**Renumbering (owner brief, 2026-12-15):** medication scheduling is Phase 4, and offline storage/sync is Phase 6. The remaining items below (notifications, dose tracking, history/calendar/adherence, web landing) and the former Phase 4 release work have not been given new numbers; confirm them before Phase 4 starts. Phase numbers elsewhere in the Phase 0 documents follow the original plan.
+
+## Remaining scope of the original Phase 3 — schedules, notifications, offline sync; history/calendar/adherence; web landing
 
 Goal: the core reminder loop (carried from the original Phase 2 scope: medication CRUD + migrations/RLS for clinical tables, schedule/occurrence `domain/` engine with DST tests, dose materialization with immutable status history, SQLite mirror + outbox sync, local-notification reconciliation, fully-wired Today screen), then review/reporting surfaces and public web presence.
 
@@ -40,7 +46,7 @@ Goal: the core reminder loop (carried from the original Phase 2 scope: medicatio
 - **Web:** `(marketing)` landing page on Vercel (product, screenshots, store links, privacy policy page, contact), CSP/security headers, SEO basics, analytics-free or privacy-audited analytics per SECURITY §6.
 - **Exit criteria:** adherence numbers reconcile against raw `dose_logs` in tests; landing live on production domain with previews per PR.
 
-## Phase 4 — Account lifecycle hardening, admin (optional), release
+## Original Phase 4 — Account lifecycle hardening, admin (optional), release
 
 Goal: production release readiness.
 

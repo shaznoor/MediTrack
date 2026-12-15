@@ -11,7 +11,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "test": "node scripts/tests/verify-auth-utils.mjs && node scripts/spikes/verify-occurrence-id.mjs && node scripts/spikes/verify-sqlite.mjs",
+    "test": "node --test scripts/tests/medications.test.mjs && node scripts/tests/verify-auth-utils.mjs && node scripts/spikes/verify-occurrence-id.mjs && node scripts/spikes/verify-sqlite.mjs",
     "build": "tsc --noEmit"
   },
   "dependencies": {

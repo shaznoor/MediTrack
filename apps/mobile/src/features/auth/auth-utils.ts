@@ -50,7 +50,7 @@ export function segmentsToPath(segments: readonly string[]): string {
  *  - password recovery session: forced to reset-password
  *  - authenticated but email unconfirmed: forced to verify-email
  *  - authenticated, onboarding incomplete: forced to onboarding
- *  - authenticated + onboarded on a public route: into the app
+ *  - authenticated + onboarded: tabs and medication/* stay; anything else goes to the tabs
  */
 export function resolveAuthRoute(ctx: AuthRouteContext): string | null {
   const seg = ctx.segmentPath;
@@ -77,7 +77,7 @@ export function resolveAuthRoute(ctx: AuthRouteContext): string | null {
   if (!ctx.onboardingCompleted) {
     return seg === 'onboarding' ? null : AUTH_PATHS.onboarding;
   }
-  if (inTabs) return null;
+  if (inTabs || seg.startsWith('medication/')) return null;
   return AUTH_PATHS.tabs;
 }
 

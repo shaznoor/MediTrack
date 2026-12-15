@@ -4,7 +4,7 @@ A production-ready, cross-platform medicine reminder application for Android, iO
 
 MediTrack helps a single user record their medications, follow recurring dose schedules, receive local reminders (including offline), and review their medication history, calendar, and adherence. Medication data is private to its owner and protected by PostgreSQL Row Level Security (RLS).
 
-> **Phase status:** Phase 2 (authentication & accounts) implementation is complete — see [docs/PHASE_2_REPORT.md](docs/PHASE_2_REPORT.md). Supabase dev project is provisioned and migrated (`profiles` + RLS); hosted Auth settings (anonymous/manual-linking/providers) and physical-device E2E are the remaining owner steps. Medication CRUD, schedules, and reminders arrive in Phase 3.
+> **Phase status:** Phase 3 (medicine management) is implemented on mobile — see [docs/PHASE_3_REPORT.md](docs/PHASE_3_REPORT.md). Its database migration is applied to the dev project. Phase 2 device tests that need a mailbox, Google or Apple remain owner steps ([docs/MANUAL_VERIFICATION.md](docs/MANUAL_VERIFICATION.md)). Schedules and reminders come next.
 
 ## Platforms
 
@@ -54,6 +54,7 @@ This is a **Turborepo monorepo** using pnpm workspaces. See [docs/ARCHITECTURE.m
 | [docs/SUPABASE_MCP.md](docs/SUPABASE_MCP.md)               | Supabase MCP setup/status, CLI usage, env vars, migration workflow, MCP security rules        |
 | [docs/MANUAL_VERIFICATION.md](docs/MANUAL_VERIFICATION.md) | Owner-run Phase 2 verification guide: Dashboard setup, dev build, tests T1–T15                |
 | [docs/PHASE_1_REPORT.md](docs/PHASE_1_REPORT.md)           | Phase 1 deliverables, pinned versions, spike results, unresolved issues                       |
+| [docs/PHASE_3_REPORT.md](docs/PHASE_3_REPORT.md) | Phase 3 medicine management: schema, security, tests, limitations, manual checks |
 
 ## Environment variables
 
@@ -94,6 +95,8 @@ pnpm --filter @meditrack/web dev
 # Quality gates
 pnpm typecheck
 pnpm lint
+pnpm test
+pnpm test:db   # RLS/constraint tests in a throwaway Postgres container (needs Docker)
 pnpm --filter @meditrack/mobile exec npx expo-doctor
 pnpm --filter @meditrack/web build
 

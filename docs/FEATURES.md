@@ -23,6 +23,11 @@ Status: **Phase 0, approved.** MVP scope is fixed by this document; anything not
 - Edit/delete effects: editing a schedule never rewriting historical dose snapshots; deactivation stops future occurrences and cancels their notifications; hard deletion of a medication with dose history is prevented (soft-delete only) — account deletion is the only hard purge.
 - Validation: shared Zod schemas (`packages/validation`) + DB constraints; errors inline per field. No dosage/interaction advice is computed or displayed at any point.
 
+**Phase 3 status:** implemented on mobile — list (search, active/archived filter, sort by name or recently updated), add, details, edit, archive/restore, soft delete. Only the name is required. Route of administration was added. Colour/icon have columns but no UI. Refill fields move to a later phase. Every operation currently needs an internet connection. There is no web version: the web app has no sign-in, and a web dose app is out of MVP scope (§9, §10).
+
+- **Archive** (`is_active = false`) is for medications no longer taken: reversible, kept in the Archived filter. **Delete** (`deleted_at`) is for mistakes: hidden everywhere, not restorable in the app. Neither physically removes the row.
+- **Edit conflicts:** if the medication changed elsewhere, nothing is overwritten. The user sees which fields changed and chooses to load the latest version or keep their own text and save again.
+
 ## 3. Recurring schedules (MVP)
 
 - Per medication: frequency `daily` | `weekly` (chosen weekdays) | `interval_days` (every N days); fixed wall-clock times per day (one or more slots, each with optional label).
