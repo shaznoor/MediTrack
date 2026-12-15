@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -29,9 +29,12 @@ export function Button({
   disabled,
   style,
   onPress,
+  onPressIn,
+  onPressOut,
   ...rest
 }: ButtonProps) {
   const theme = useTheme();
+  const [pressed, setPressed] = useState(false);
   const isDisabled = disabled || loading;
   const bg =
     variant === 'primary'
@@ -51,10 +54,19 @@ export function Button({
     <Pressable
       {...rest}
       onPress={onPress}
+      onPressIn={(e) => {
+        setPressed(true);
+        onPressIn?.(e);
+      }}
+      onPressOut={(e) => {
+        setPressed(false);
+        onPressOut?.(e);
+      }}
       disabled={isDisabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
-      style={({ pressed }) => [
+      // Must be a plain array: NativeWind's Pressable interop drops function styles.
+      style={[
         styles.base,
         {
           backgroundColor: bg,
