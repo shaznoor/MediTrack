@@ -4,7 +4,7 @@ Date: 2026-12-15 · Scope: uncommitted Phase 3 working tree on top of `cab0abb`,
 
 ## Closure status (2026-12-15, checked against commit `e5139fd`)
 
-**Current verdict: ready for owner acceptance.** No open blocker. A2, A3, A5, A6 and A7 are proposed as accepted known issues, pending the owner's decision. One manual check on `meditrack-dev` is still recommended: two-account isolation (below).
+**Current verdict: ready for owner acceptance.** No open blocker. A2, A3, A5, A6 and A7 are proposed as accepted known issues, pending the owner's decision. The two-account check on `meditrack-dev` has since passed (below).
 
 This section is current. Everything from section 1 onwards is the original audit, kept as written; its A1 and A4 findings and its line numbers describe the code before the fix and commit. The independence caveat in section 1 also applies here.
 
@@ -58,6 +58,20 @@ Run on 2026-12-15 from a POCO C71 (Android 15, Expo Go 58) as a guest, using one
 
 No errors were logged. Edit conflicts were not repeated on `meditrack-dev`; they were tested on the phone against a throwaway database.
 
+### Two-account check on `meditrack-dev`
+
+Run on 2026-12-15 on the same phone, with two guest accounts and one fictional entry.
+
+| Step | Result |
+| --- | --- |
+| Guest A adds an entry | Saved under A's account and shown in A's list |
+| Sign out, continue as a new guest (B) | The database shows a separate account with no medications |
+| B opens Medications | Empty; A's entry was not seen while the list loaded |
+| B opens A's entry by its direct link | "Medication not found" |
+| Read-only query afterwards | A's entry is still there at version 1, not deleted |
+
+This covers reading only. Changing or deleting another account's entry was not attempted on `meditrack-dev`; the local database tests cover it.
+
 ### Git
 
 - Branch `master`. Phase 3 is commit `e5139fd` (42 files), already pushed to `origin/master` at the owner's request before this checklist. It was not amended, so its message is "Phase 3: medicine management".
@@ -71,9 +85,8 @@ Read-only check of `meditrack-dev`: `20261215120000_medications` is recorded as 
 
 ### Remaining manual verification
 
-1. On `meditrack-dev`: two accounts cannot see each other's medications.
-2. iOS, light mode, screen reader, large text, and a standalone build.
-3. The hosted API row limit (Dashboard → API settings).
+1. iOS, light mode, screen reader, large text, and a standalone build.
+2. The hosted API row limit (Dashboard → API settings).
 
 Phase 4 has not been started.
 
