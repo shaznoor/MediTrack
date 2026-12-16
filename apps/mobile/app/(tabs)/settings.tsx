@@ -28,10 +28,10 @@ import {
   Text,
   useToast,
 } from '../../src/components/ui';
-import { runNotificationSpike } from '../../src/data/notifications-spike';
 import { runSqliteSpike } from '../../src/data/sqlite-spike';
 import { authService, AuthServiceError } from '../../src/features/auth/auth-service';
 import { profileService } from '../../src/features/auth/profile-service';
+import { ReminderNames, ReminderStatus } from '../../src/features/reminders/ReminderStatus';
 import { getSupabaseClient } from '../../src/lib/supabase';
 import { useAuthStore } from '../../src/stores/auth-store';
 import { useThemeStore } from '../../src/stores/theme-store';
@@ -184,21 +184,6 @@ export default function SettingsScreen() {
       toast(`SQLite spike: ${r.message}`, r.ok ? 'success' : 'info');
     } catch {
       toast('SQLite spike failed on this device/build.', 'error');
-    } finally {
-      setSpikeBusy(false);
-    }
-  };
-
-  const runNotifications = async () => {
-    setSpikeBusy(true);
-    try {
-      const r = await runNotificationSpike();
-      toast(
-        r.exactAlarm ? `Notifications OK · exact alarm: ${r.exactAlarm}` : `Notifications: ${r.message}`,
-        r.ok ? 'success' : 'info',
-      );
-    } catch {
-      toast('Notification spike failed on this device/build.', 'error');
     } finally {
       setSpikeBusy(false);
     }
@@ -370,6 +355,13 @@ export default function SettingsScreen() {
           </Text>
         </Card>
 
+        {/* ---- Reminders ---- */}
+        <Text variant="heading">Reminders</Text>
+        <Card style={styles.section}>
+          <ReminderStatus />
+          <ReminderNames />
+        </Card>
+
         {/* ---- Appearance ---- */}
         <Text variant="heading">Appearance</Text>
         <View style={styles.themeRow}>
@@ -409,12 +401,6 @@ export default function SettingsScreen() {
         <Text variant="heading">Technical spikes (Phase 1)</Text>
         <Card style={styles.section}>
           <Button title="Run SQLite spike" variant="secondary" loading={spikeBusy} onPress={() => void runSqlite()} />
-          <Button
-            title="Run notification capability check"
-            variant="secondary"
-            loading={spikeBusy}
-            onPress={() => void runNotifications()}
-          />
         </Card>
 
         <Text variant="heading">Design system</Text>

@@ -22,6 +22,10 @@ jest.mock('../lib/supabase', () => ({ getSupabaseClient: () => mockServer.client
 jest.mock('../lib/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual('crypto').randomUUID() }));
+jest.mock('../data/notification-gateway', () => ({
+  notificationGateway: jest.requireActual('./fake-notifications').createFakeNotifications().gateway,
+}));
+jest.mock('../features/auth/profile-service', () => ({ profileService: {} }));
 jest.mock('../stores/auth-store', () => {
   const state = {
     user: { id: 'user-1' },
@@ -101,7 +105,7 @@ describe('schedule on the medication details', () => {
     expect(await screen.findByText('No schedule yet.')).toBeTruthy();
   });
 
-  test('shows the plan and calculated times, without claiming reminders', async () => {
+  test('shows the plan and calculated times, without promising delivery', async () => {
     mockServer.addMedication();
     mockServer.addSchedule();
     await details();
@@ -109,7 +113,8 @@ describe('schedule on the medication details', () => {
     expect(screen.getByText('08:00')).toBeTruthy();
     expect(screen.getByText(/Home time \(Asia\/Kolkata\)/)).toBeTruthy();
     expect(screen.getAllByText(/^\w{3} \d{1,2} \w{3} \d{4}, (08|20):00$/)).toHaveLength(3);
-    expect(screen.getByText('MediTrack doesn’t send reminders yet.')).toBeTruthy();
+    expect(await screen.findByText('Reminders are on.')).toBeTruthy();
+    expect(screen.getByText(/can still delay or hide them/)).toBeTruthy();
   });
 
   test('pause and resume', async () => {

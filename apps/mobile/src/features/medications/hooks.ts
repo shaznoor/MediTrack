@@ -10,7 +10,7 @@ import {
 import { logger } from '../../lib/logger';
 import { getSupabaseClient } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/auth-store';
-import { schedulesKey } from '../schedules/hooks';
+import { activeSchedulesKey, schedulesKey } from '../schedules/hooks';
 
 const repository = createSupabaseMedicationRepository(getSupabaseClient, (kind, op) =>
   logger.warn('medication_error', { op, kind }),
@@ -84,7 +84,15 @@ export function useCreateMedication() {
   });
 }
 
+/** Reminders depend on the medication's name, dates and state; a failed attempt may still have been saved. */
+function useRefreshReminders() {
+  const userId = useUserId();
+  const client = useQueryClient();
+  return () => void client.invalidateQueries({ queryKey: activeSchedulesKey(userId) });
+}
+
 export function useUpdateMedication() {
+  const onSettled = useRefreshReminders();
   const onSuccess = useStoreResult();
   const onError = useRefreshOnStale();
   return useMutation({
@@ -92,10 +100,12 @@ export function useUpdateMedication() {
       repository.update(v.id, v.version, v.input),
     onSuccess,
     onError,
+    onSettled,
   });
 }
 
 export function useSetMedicationActive() {
+  const onSettled = useRefreshReminders();
   const userId = useUserId();
   const client = useQueryClient();
   const store = useStoreResult();
@@ -109,10 +119,12 @@ export function useSetMedicationActive() {
       void client.invalidateQueries({ queryKey: schedulesKey(userId) });
     },
     onError,
+    onSettled,
   });
 }
 
 export function useDeleteMedication() {
+  const onSettled = useRefreshReminders();
   const userId = useUserId();
   const client = useQueryClient();
   const onError = useRefreshOnStale();
@@ -123,6 +135,7 @@ export function useDeleteMedication() {
       void client.invalidateQueries({ queryKey: listKey(userId) });
     },
     onError,
+    onSettled,
   });
 }
 

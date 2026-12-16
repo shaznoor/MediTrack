@@ -1,0 +1,355 @@
+/// <reference types="jest" />
+/**
+ * Reminders through the real screens, hooks and repositories, with an
+ * in-memory API and a fake phone notification system. Fictional data only.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import React from 'react';
+import { AppState } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { ToastProvider } from '../components/ui';
+import { EditMedicationScreen } from '../features/medications/EditMedicationScreen';
+import { MedicationDetailScreen } from '../features/medications/MedicationDetailScreen';
+import { ReminderNames } from '../features/reminders/ReminderStatus';
+import { ReminderSync } from '../features/reminders/ReminderSync';
+import { ReminderTaps } from '../features/reminders/ReminderTaps';
+import { useAuthStore } from '../stores/auth-store';
+import { createFakeNotifications, type FakeNotifications } from './fake-notifications';
+import { createFakeServer, MED_ID, type FakeServer } from './fake-server';
+
+let mockServer: FakeServer;
+let mockPhone: FakeNotifications;
+let mockTapped: { data?: unknown } | null = null;
+const mockForget = jest.fn();
+const mockRouter = { back: jest.fn(), push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() };
+let mockSegments = ['(tabs)'];
+let mockPathname = '/';
+let mockDevice = 'Asia/Kolkata';
+const mockUpdateProfile = jest.fn();
+
+jest.mock('../lib/supabase', () => ({ getSupabaseClient: () => mockServer.client }));
+jest.mock('../lib/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
+jest.mock('../lib/date', () => ({ ...jest.requireActual('../lib/date'), getDeviceTimezone: () => mockDevice }));
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useSegments: () => mockSegments,
+  usePathname: () => mockPathname,
+}));
+jest.mock('../features/auth/profile-service', () => ({
+  profileService: { updateProfile: (...a: unknown[]) => mockUpdateProfile(...a) },
+}));
+jest.mock('../stores/auth-store', () => {
+  const { create } = jest.requireActual('zustand');
+  const useAuthStore = create((set: (s: object) => void) => ({
+    setProfile: (profile: object) => set({ profile }),
+  }));
+  return { useAuthStore };
+});
+jest.mock('../data/notification-gateway', () => ({
+  // Delegates on every call, so each test gets its own phone.
+  notificationGateway: new Proxy({}, { get: (_, k) => (mockPhone.gateway as never)[k] }),
+  useTappedNotification: () => mockTapped,
+  forgetTappedNotification: () => mockForget(),
+}));
+
+const PROFILE = {
+  id: 'user-1',
+  version: 1,
+  homeTimezone: 'Asia/Kolkata',
+  timezoneMode: 'home',
+  showMedNameOnNotifications: false,
+};
+const signedIn = { status: 'authenticated', user: { id: 'user-1' }, profile: PROFILE, isAnonymous: false };
+const setAuth = (s: object) => useAuthStore.setState(s as never);
+
+let queries: QueryClient;
+let onAppState: ((s: 'active' | 'background') => void)[] = [];
+beforeEach(() => {
+  mockServer = createFakeServer();
+  mockPhone = createFakeNotifications();
+  mockTapped = null;
+  mockSegments = ['(tabs)'];
+  mockPathname = '/';
+  mockDevice = 'Asia/Kolkata';
+  mockForget.mockReset();
+  mockUpdateProfile.mockReset();
+  Object.values(mockRouter).forEach((f) => f.mockClear());
+  queries = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  setAuth(signedIn);
+  onAppState = [];
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_, f) => {
+    onAppState.push(f as never);
+    return { remove: () => undefined } as never;
+  });
+});
+afterEach(async () => {
+  // The reconciler outlives a screen, as in the app: end each test signed out.
+  await act(async () => setAuth({ status: 'unauthenticated', user: null, profile: null }));
+  queries.clear();
+});
+
+const show = (ui: React.ReactElement | null = null) =>
+  render(
+    <SafeAreaProvider
+      initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}
+    >
+      <QueryClientProvider client={queries}>
+        <ReminderSync />
+        <ReminderTaps />
+        <ToastProvider>{ui}</ToastProvider>
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+const details = () => show(<MedicationDetailScreen id={MED_ID} />);
+const press = async (name: string | RegExp) =>
+  fireEvent.press(await screen.findByRole('button', { name }));
+const reopen = () => act(async () => onAppState.forEach((f) => f('active')));
+const times = () =>
+  [...new Set([...mockPhone.pending.values()].filter((p) => !p.identifier.endsWith('keep-going')).map((p) => new Date(p.at!).toISOString().slice(11, 16)))].sort();
+const pending = (n: number) => waitFor(() => expect(mockPhone.pending.size).toBe(n));
+const FULL = 50; // two doses a day reach the limit before the window ends
+
+describe('keeping reminders in step', () => {
+  beforeEach(() => {
+    mockServer.addMedication();
+    mockServer.addSchedule(); // 08:00 and 20:00 in Kolkata = 02:30 and 14:30 UTC
+  });
+
+  test('at launch', async () => {
+    await show();
+    await pending(FULL);
+    expect(times()).toEqual(['02:30', '14:30']);
+  });
+
+  test('pause, resume and delete', async () => {
+    await details();
+    await pending(FULL);
+    await press('Pause schedule');
+    await pending(0);
+    await press('Resume schedule');
+    await pending(FULL);
+    await press('Delete schedule');
+    await press('Delete');
+    await pending(0);
+  });
+
+  test('archive removes them; restore does not bring them back while the schedule is paused', async () => {
+    await details();
+    await pending(FULL);
+    await press('Archive medication');
+    await press('Archive');
+    await pending(0);
+    await press('Restore medication');
+    expect(await screen.findByText(/nothing is planned until you resume/)).toBeTruthy();
+    expect(mockPhone.pending.size).toBe(0);
+  });
+
+  test('deleting the medication', async () => {
+    await details();
+    await pending(FULL);
+    await press('Delete medication');
+    await press('Delete');
+    await pending(0);
+  });
+
+  test('renaming the medication rewrites reminders that show names', async () => {
+    setAuth({ profile: { ...PROFILE, showMedNameOnNotifications: true } });
+    await show(<EditMedicationScreen id={MED_ID} />);
+    await pending(FULL);
+    await fireEvent.changeText(await screen.findByLabelText('Medication name (required)'), 'Renamol');
+    await press('Save changes');
+    await waitFor(() =>
+      expect([...mockPhone.pending.values()].filter((p) => p.body!.startsWith('Renamol'))).toHaveLength(FULL - 1),
+    );
+  });
+
+  test('a change made elsewhere is picked up when the app is reopened', async () => {
+    await show();
+    await pending(FULL);
+    mockServer.schedules[0]!.slots[0]!.local_time = '09:00:00';
+    await reopen();
+    await waitFor(() => expect(times()).toEqual(['03:30', '14:30']));
+  });
+
+  test('home timezone change', async () => {
+    await show();
+    await pending(FULL);
+    await act(async () => setAuth({ profile: { ...PROFILE, homeTimezone: 'Asia/Tokyo' } }));
+    await waitFor(() => expect(times()).toEqual(['11:00', '23:00']));
+    expect(mockPhone.pending.size).toBe(FULL);
+  });
+
+  test('device timezone change, for a schedule that follows the device', async () => {
+    mockServer.schedules[0]!.timezone_mode = 'device';
+    await show();
+    await pending(FULL);
+    mockDevice = 'Asia/Tokyo';
+    await reopen();
+    await waitFor(() => expect(times()).toEqual(['11:00', '23:00']));
+  });
+
+  test('permission withdrawn and given back in system settings', async () => {
+    await details();
+    await pending(FULL);
+    mockPhone.setAccess({ allowed: false, fix: 'settings' });
+    await reopen();
+    await pending(0);
+    expect(await screen.findByText(/turned off in your phone’s settings/)).toBeTruthy();
+    mockPhone.setAccess({ allowed: true, fix: 'none' });
+    await reopen();
+    await pending(FULL);
+  });
+
+  test('offline: reminders already set are left alone', async () => {
+    await show();
+    await pending(FULL);
+    mockServer.setFault('offline');
+    await reopen();
+    await act(async () => queries.removeQueries({ queryKey: ['schedules'] }));
+    await reopen();
+    expect(mockPhone.count('cancel')).toBe(0);
+    expect(mockPhone.pending.size).toBe(FULL);
+  });
+
+  test('loading does not clear; signing out does', async () => {
+    await show();
+    await pending(FULL);
+    await act(async () => setAuth({ status: 'loading', user: null, profile: null }));
+    expect(mockPhone.pending.size).toBe(FULL);
+    await act(async () => setAuth({ status: 'unauthenticated' }));
+    await pending(0);
+    expect(mockPhone.calls).toContain('dismissShown');
+  });
+});
+
+describe('permission', () => {
+  beforeEach(() => {
+    mockServer.addMedication();
+    mockServer.addSchedule();
+    mockPhone.setAccess({ allowed: false, fix: 'ask' });
+  });
+
+  test('is asked for only after the user chooses to', async () => {
+    mockPhone.answerRequestWith({ allowed: true, fix: 'none', exact: true });
+    await details();
+    await screen.findByText('Reminders are off on this phone.');
+    expect(mockPhone.calls).toEqual([]);
+    await press('Turn on reminders');
+    expect(mockPhone.calls).toEqual([]);
+    await press('Continue');
+    expect(await screen.findByText('Reminders are on.')).toBeTruthy();
+    expect(mockPhone.count('requestAccess')).toBe(1);
+    await pending(FULL);
+  });
+
+  test('denied: explained, not asked again, and schedules still work', async () => {
+    mockPhone.answerRequestWith({ allowed: false, fix: 'settings', exact: true });
+    await details();
+    await screen.findByText('Reminders are off on this phone.');
+    await press('Turn on reminders');
+    await press('Continue');
+    await screen.findByText(/turned off in your phone’s settings/);
+    await reopen();
+    expect(mockPhone.count('requestAccess')).toBe(1);
+    expect(screen.queryByRole('button', { name: 'Turn on reminders' })).toBeNull();
+    await press('Open phone settings');
+    expect(mockPhone.calls).toContain('openSettings');
+    await press('Pause schedule');
+    await waitFor(() => expect(mockServer.schedules[0]!.is_active).toBe(false));
+    expect(mockPhone.pending.size).toBe(0);
+  });
+
+  test('a request that fails is explained and can be tried again', async () => {
+    mockPhone.gateway.requestAccess = async () => {
+      throw new Error('native failure');
+    };
+    await details();
+    await press('Turn on reminders');
+    await press('Continue');
+    expect(await screen.findByText(/Couldn’t turn on reminders/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Turn on reminders' })).toBeTruthy();
+  });
+
+  test('exact times not allowed: still scheduled, and says they may be late', async () => {
+    mockPhone.setAccess({ allowed: true, fix: 'none', exact: false });
+    await details();
+    expect(await screen.findByText(/up to an hour late/)).toBeTruthy();
+    await pending(FULL);
+    const before = mockPhone.count('schedule');
+    await press('Allow exact times');
+    await waitFor(() => expect(screen.queryByText(/up to an hour late/)).toBeNull());
+    await waitFor(() => expect(mockPhone.count('schedule')).toBe(before + FULL));
+  });
+});
+
+describe('medication names', () => {
+  test('hidden by default; showing them is saved and applied', async () => {
+    mockServer.addMedication();
+    mockServer.addSchedule();
+    mockUpdateProfile.mockResolvedValue({ ...PROFILE, version: 2, showMedNameOnNotifications: true });
+    await show(<ReminderNames />);
+    await pending(FULL);
+    expect([...mockPhone.pending.values()].some((p) => p.body!.includes('Testacillin'))).toBe(false);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Show' }));
+    expect(mockUpdateProfile).toHaveBeenCalledWith('user-1', 1, { showMedNameOnNotifications: true });
+    await waitFor(() =>
+      expect([...mockPhone.pending.values()].filter((p) => p.body!.includes('Testacillin'))).toHaveLength(FULL - 1),
+    );
+  });
+});
+
+describe('tapping a reminder', () => {
+  const dose = { v: 1, kind: 'dose', medicationId: MED_ID, occurrenceId: MED_ID, at: 1 };
+  const target = { pathname: '/medication/[id]', params: { id: MED_ID } };
+
+  test('opens the medication once', async () => {
+    mockTapped = { data: dose };
+    await show();
+    expect(mockRouter.push).toHaveBeenCalledTimes(1);
+    expect(mockRouter.push).toHaveBeenCalledWith(target);
+    expect(mockForget).toHaveBeenCalledTimes(1);
+  });
+
+  test('after a cold start, waits for sign-in and the app to be ready', async () => {
+    mockTapped = { data: dose };
+    mockSegments = [];
+    setAuth({ status: 'loading' });
+    const view = await show();
+    await act(async () => setAuth(signedIn));
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(mockForget).not.toHaveBeenCalled();
+    mockSegments = ['(tabs)'];
+    await act(async () => setAuth({ isAnonymous: true }));
+    await view.unmount();
+    await show();
+    expect(mockRouter.push).toHaveBeenCalledWith(target);
+  });
+
+  test('already on that medication: nothing to open', async () => {
+    mockTapped = { data: dose };
+    mockSegments = ['medication', '[id]'];
+    mockPathname = `/medication/${MED_ID}`;
+    await show();
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(mockForget).toHaveBeenCalledTimes(1);
+  });
+
+  test('damaged payloads, "keep going" and signed-out taps open nothing', async () => {
+    for (const data of [undefined, {}, { ...dose, medicationId: '../settings' }, { v: 1, kind: 'keep-going', at: 1 }]) {
+      mockTapped = { data };
+      await (await show()).unmount();
+    }
+    setAuth({ status: 'unauthenticated' });
+    mockTapped = { data: dose };
+    await show();
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(mockForget).toHaveBeenCalledTimes(5);
+  });
+
+  test('a deleted medication shows "not found"', async () => {
+    await details();
+    expect(await screen.findByText('Medication not found')).toBeTruthy();
+  });
+});

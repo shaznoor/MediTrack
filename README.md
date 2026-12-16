@@ -4,7 +4,7 @@ A production-ready, cross-platform medicine reminder application for Android, iO
 
 MediTrack helps a single user record their medications, follow recurring dose schedules, receive local reminders (including offline), and review their medication history, calendar, and adherence. Medication data is private to its owner and protected by PostgreSQL Row Level Security (RLS).
 
-> **Phase status:** Phase 4 (medication scheduling) is implemented on mobile and accepted; its database migration is applied to the dev project — see [docs/PHASE_4_REPORT.md](docs/PHASE_4_REPORT.md). Phase 3 (medicine management) is accepted. Phase 2 device tests that need a mailbox, Google or Apple remain owner steps ([docs/MANUAL_VERIFICATION.md](docs/MANUAL_VERIFICATION.md)). Reminders come later.
+> **Phase status:** Phase 5 (local reminders) is code complete with device testing unfinished — see [docs/PHASE_5_REPORT.md](docs/PHASE_5_REPORT.md). Phase 4 (medication scheduling) is implemented on mobile and accepted; its database migration is applied to the dev project — see [docs/PHASE_4_REPORT.md](docs/PHASE_4_REPORT.md). Phase 3 (medicine management) is accepted. Phase 2 device tests that need a mailbox, Google or Apple remain owner steps ([docs/MANUAL_VERIFICATION.md](docs/MANUAL_VERIFICATION.md)).
 
 ## Platforms
 
@@ -57,6 +57,8 @@ This is a **Turborepo monorepo** using pnpm workspaces. See [docs/ARCHITECTURE.m
 | [docs/PHASE_3_REPORT.md](docs/PHASE_3_REPORT.md) | Phase 3 medicine management: schema, security, tests, limitations, manual checks |
 | [docs/PHASE_3_FINAL_AUDIT.md](docs/PHASE_3_FINAL_AUDIT.md) | Phase 3 audit, acceptance and accepted known issues |
 | [docs/PHASE_4_REPORT.md](docs/PHASE_4_REPORT.md) | Phase 4 scheduling: engine, schema, tests, limitations, manual checks |
+| [docs/PHASE_4_FINAL_AUDIT.md](docs/PHASE_4_FINAL_AUDIT.md) | Phase 4 audit and accepted issues |
+| [docs/PHASE_5_REPORT.md](docs/PHASE_5_REPORT.md) | Phase 5 reminders: design, tests, device test plan |
 
 ## Environment variables
 

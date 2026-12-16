@@ -39,6 +39,10 @@ Deliverables: `README.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, `d
 
 **Status (2026-12-15):** recurrence, timezone and clock-change handling, deterministic occurrences, schedule tables with RLS and database-enforced versions, and the scheduling screens are in place and tested locally. Migration `20261216120000_medication_schedules.sql` was applied to `meditrack-dev` on 2026-12-15 with owner approval. Details: PHASE_4_REPORT.md.
 
+## Phase 5 — Local reminders (code complete; device testing unfinished)
+
+**Status (2026-12-16):** planning, reconciling, permissions, tap handling and automated tests are in place, with no database change. Android delivery, exact alarms and all changes pass on a phone in Expo Go; taps, reboot and app update need an installed build, and iOS is untested. Details: PHASE_5_REPORT.md. Offline sync is Phase 6 and dose records are Phase 7 (owner briefs).
+
 ## Remaining scope of the original Phase 3 — schedules, notifications, offline sync; history/calendar/adherence; web landing
 
 Goal: the core reminder loop (carried from the original Phase 2 scope: medication CRUD + migrations/RLS for clinical tables, schedule/occurrence `domain/` engine with DST tests, dose materialization with immutable status history, SQLite mirror + outbox sync, local-notification reconciliation, fully-wired Today screen), then review/reporting surfaces and public web presence.

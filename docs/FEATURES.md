@@ -44,6 +44,8 @@ Status: **Phase 0, approved.** MVP scope is fixed by this document; anything not
 - Android channel + exact-alarm handling with graceful inexact fallback (ARCHITECTURE §8.2); contextual permission request with rationale; denied-permission banner; medication name hidden from lock-screen text unless the user enables it.
 - Explicit non-promise (in-product copy where relevant): notifications are best-effort within OS limits; the Today screen is the source of truth.
 
+**Phase 5 status:** reminders are implemented on mobile and pass automated tests; the Android tests possible in Expo Go pass; taps, reboot, app update and iOS are not yet tested on a device. They are planned 30 days ahead (at most 50 on iOS, 200 on Android), hide medication names unless the user chooses otherwise, and open the medication when tapped. There are no Taken, Skipped or Snooze actions yet.
+
 ## 5. Dose tracking (taken/skipped) (MVP)
 
 - From Today list, notification actions, dose detail, or calendar: mark **taken** (with actual time, defaulting to now, editable), **skipped**, or correct a previous status.

@@ -61,7 +61,7 @@ export function createFakeServer() {
       return json(201, row);
     }
     const found = table.filter((r) =>
-      ['id', 'version', 'medication_id', 'deleted_at'].every((k) => {
+      ['id', 'version', 'medication_id', 'deleted_at', 'is_active'].every((k) => {
         const want = url.searchParams.get(k);
         return !want || (want === 'is.null' ? r[k] === null : String(r[k]) === want.replace('eq.', ''));
       }),
@@ -78,7 +78,13 @@ export function createFakeServer() {
         return new Response(null, { status: 204, headers: { 'content-range': `*/${found.length}` } });
       }
     }
-    return json(200, found);
+    if (!url.searchParams.get('medication.is_active')) return json(200, found);
+    // Active schedules joined to their medication, as reminders read them.
+    const joined = found.map((r) => ({
+      ...r,
+      medication: medications.find((m) => m.id === r.medication_id && m.is_active && !m.deleted_at),
+    }));
+    return json(200, joined.filter((r) => r.medication));
   };
 
   const client = createClient('http://test.local', 'anon', {

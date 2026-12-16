@@ -5,6 +5,7 @@ import type { ScheduleInput } from '@meditrack/validation';
 
 import { canonicalLocalTime } from '../domain/occurrence-id';
 import { matchesInput, type SlotInput } from '../domain/schedule';
+import type { ReminderSource } from '../domain/reminder-plan';
 import { classifyError, type MedicationErrorKind } from './medication-repository';
 
 /** User-safe copy only: database messages are never surfaced. */
@@ -51,6 +52,8 @@ export interface SaveSchedule {
 export interface ScheduleRepository {
   /** The medication's current schedule (active or paused), or null. */
   getForMedication(medicationId: UUID): Promise<ScheduleWithSlots | null>;
+  /** Every active schedule with the parts of its medication that reminders need. */
+  listActive(): Promise<ReminderSource[]>;
   /** Saves the schedule and adds, changes and removes its times in one step. */
   save(request: SaveSchedule): Promise<ScheduleWithSlots>;
   /** Pause (false) or resume (true). */
@@ -90,6 +93,17 @@ interface ScheduleRow extends SyncRow {
   start_date: string;
   end_date: string | null;
   slots: SlotRow[];
+}
+
+interface ActiveRow extends ScheduleRow {
+  medication: {
+    id: string;
+    name: string;
+    start_date: string | null;
+    end_date: string | null;
+    is_active: boolean;
+    deleted_at: string | null;
+  };
 }
 
 const syncFields = (r: SyncRow) => ({
@@ -175,6 +189,32 @@ export function createSupabaseScheduleRepository(
 
   return {
     getForMedication: find,
+    async listActive() {
+      const { data, error, status } = await client()
+        .from('medication_schedules')
+        .select(
+          `${COLUMNS}, medication:medications!inner(id, name, start_date, end_date, is_active, deleted_at)`,
+        )
+        .eq('is_active', true)
+        .is('deleted_at', null)
+        .is('slots.deleted_at', null)
+        .eq('medication.is_active', true)
+        .is('medication.deleted_at', null)
+        .order('id')
+        .returns<ActiveRow[]>();
+      if (error) return fail('list_active', error, status);
+      return (data ?? []).map((r) => ({
+        schedule: fromRow(r),
+        medication: {
+          id: r.medication.id,
+          name: r.medication.name,
+          startDate: r.medication.start_date,
+          endDate: r.medication.end_date,
+          isActive: r.medication.is_active,
+          deletedAt: r.medication.deleted_at,
+        },
+      }));
+    },
     async save({ id, medicationId, expectedVersion, input, slots, timezone }) {
       const { data, error, status } = await client().rpc('save_medication_schedule', {
         p_id: id,

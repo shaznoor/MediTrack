@@ -14,19 +14,22 @@ import { logger } from '../../lib/logger';
 import { getSupabaseClient } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/auth-store';
 
-const repository = createSupabaseScheduleRepository(getSupabaseClient, (kind, op) =>
+export const scheduleRepository = createSupabaseScheduleRepository(getSupabaseClient, (kind, op) =>
   logger.warn('schedule_error', { op, kind }),
 );
 
 /** Includes the user, so one account's cache can never be read by another. */
 export const schedulesKey = (userId: string | undefined) => ['schedules', userId] as const;
+/** Every active schedule, read for reminders. Inside `schedulesKey`, so refreshing that refreshes both. */
+export const activeSchedulesKey = (userId: string | undefined) =>
+  [...schedulesKey(userId), 'active'] as const;
 const useUserId = () => useAuthStore((s) => s.user?.id);
 
 export function useSchedule(medicationId: UUID) {
   const userId = useUserId();
   return useQuery({
     queryKey: [...schedulesKey(userId), medicationId],
-    queryFn: () => repository.getForMedication(medicationId),
+    queryFn: () => scheduleRepository.getForMedication(medicationId),
     enabled: !!userId && !!medicationId,
     retry: false, // supabase-js already retries failed reads
   });
@@ -45,23 +48,25 @@ function useScheduleMutation<V, R extends ScheduleWithSlots | void>(
     onSuccess: (result, v) => client.setQueryData(key(v), result ?? null),
     // It may have been saved although the reply was lost, or the cached copy is stale.
     onError: (_, v) => void client.invalidateQueries({ queryKey: key(v) }),
+    // Reminders follow every change, and every attempt that may have been saved.
+    onSettled: () => void client.invalidateQueries({ queryKey: activeSchedulesKey(userId) }),
   });
 }
 
 export const useSaveSchedule = () =>
   useScheduleMutation(
-    (v: SaveSchedule) => repository.save(v),
+    (v: SaveSchedule) => scheduleRepository.save(v),
     (v) => v.medicationId,
   );
 export const useSetScheduleActive = () =>
   useScheduleMutation(
     (v: { schedule: ScheduleWithSlots; active: boolean }) =>
-      repository.setActive(v.schedule, v.active),
+      scheduleRepository.setActive(v.schedule, v.active),
     (v) => v.schedule.medicationId,
   );
 export const useDeleteSchedule = () =>
   useScheduleMutation(
-    (s: ScheduleWithSlots) => repository.remove(s),
+    (s: ScheduleWithSlots) => scheduleRepository.remove(s),
     (s) => s.medicationId,
   );
 

@@ -15,6 +15,7 @@ import {
 } from '../../domain/schedule';
 import { localDateOf, localTimeOf } from '../../domain/timezone';
 import { formatDate, formatWeekday } from '../../lib/date';
+import { ReminderStatus } from '../reminders/ReminderStatus';
 import {
   scheduleErrorMessage,
   useDeleteSchedule,
@@ -130,9 +131,7 @@ function Plan({
             : 'Paused because the medication is archived.'}
         </Text>
       )}
-      <Text variant="caption" color="secondary">
-        MediTrack doesn’t send reminders yet.
-      </Text>
+      {schedule.isActive ? <ReminderStatus /> : null}
 
       <Button title="Edit schedule" variant="secondary" disabled={busy} onPress={onEdit} />
       {medication.isActive ? (

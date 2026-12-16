@@ -100,6 +100,7 @@ export const profileService = {
       homeTimezone: string;
       timezoneMode: 'home' | 'device';
       locale: string;
+      showMedNameOnNotifications: boolean;
       markOnboarded: boolean;
     }>,
   ): Promise<UserProfile> {
@@ -109,6 +110,9 @@ export const profileService = {
     if (patch.homeTimezone !== undefined) dbPatch.home_timezone = patch.homeTimezone;
     if (patch.timezoneMode !== undefined) dbPatch.timezone_mode = patch.timezoneMode;
     if (patch.locale !== undefined) dbPatch.locale = patch.locale;
+    if (patch.showMedNameOnNotifications !== undefined) {
+      dbPatch.show_med_name_on_notifications = patch.showMedNameOnNotifications;
+    }
     if (patch.markOnboarded) dbPatch.onboarding_completed_at = new Date().toISOString();
     const { data, error } = await client
       .from('profiles')

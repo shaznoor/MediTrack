@@ -2,10 +2,15 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 
+import { showRemindersWhileOpen } from '../src/data/notification-gateway';
 import { resolveAuthRoute, segmentsToPath } from '../src/features/auth/auth-utils';
+import { ReminderSync } from '../src/features/reminders/ReminderSync';
+import { ReminderTaps } from '../src/features/reminders/ReminderTaps';
 import { AppProviders } from '../src/providers/AppProviders';
 import { useAuthStore } from '../src/stores/auth-store';
 import { useTheme } from '../src/theme/useTheme';
+
+showRemindersWhileOpen();
 
 function ThemedStatusBar() {
   const theme = useTheme();
@@ -49,6 +54,8 @@ function InnerLayout() {
   return (
     <AuthGate>
       <ThemedStatusBar />
+      <ReminderSync />
+      <ReminderTaps />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="welcome" />

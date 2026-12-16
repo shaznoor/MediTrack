@@ -180,6 +180,8 @@ Occurrences and local notifications are recomputed (cancel stale, schedule new โ
 
 Reminders are **local scheduled notifications** generated on-device from the SQLite mirror. They fire with no connectivity and no server involvement. Server push (Edge Function cron + Expo Push Service + `device_tokens`) is explicitly post-MVP; `device_tokens` exists now only as a reservation.
 
+> **Phase 5 implementation (2026-12-15):** identifiers are `med-reminder:<occurrence_id>` on both platforms, with no number mapping. The phone's own pending list is the only stored state, so SQLite isn't involved until Phase 6. The window is 30 days. The payload also carries `medicationId` and the planned time, because there is no dose table to look them up in yet. Actions (Taken, Skipped, Snooze) and `dose/[occurrenceId]` wait for dose tracking; tapping opens the medication. Details: PHASE_5_REPORT.md.
+
 ### 8.1 Scheduling and reconciliation
 
 - A `notifications` service (data layer) asks `domain/` for occurrences in a rolling horizon and reconciles with `expo-notifications`:
@@ -192,7 +194,7 @@ Reminders are **local scheduled notifications** generated on-device from the SQL
 ### 8.2 Permissions and platform behavior
 
 - Permission is requested **contextually** (at first schedule creation), not at onboarding, with a pre-permission explanation screen; denial leads to a persistent but non-blocking in-app banner and the Today screen remains the source of truth.
-- **Android:** dedicated notification channel (`medication-reminders`, high importance); exact alarms (Android 12+ `SCHEDULE_EXACT_ALARM`, Android 14 default-denied for most newly installed apps) are requested via in-app deep link to settings when unavailable, and the app **degrades gracefully to inexact delivery** (reminder may arrive minutes late) with copy explaining how to enable exact alarms. Reboot rescheduling is via the OS-boot handling available to the notification library, plus launch-time reconciliation.
+- **Android:** dedicated notification channel (`medication-reminders`, high importance); exact alarms (Android 12+ `SCHEDULE_EXACT_ALARM`, Android 14 default-denied for most newly installed apps) are requested via in-app deep link to settings when unavailable, and the app **degrades gracefully to inexact delivery** (a reminder may arrive up to an hour late, as measured on Android 15) with copy explaining how to enable exact alarms. Reboot rescheduling is via the OS-boot handling available to the notification library, plus launch-time reconciliation.
 - **iOS:** time-zone-aware triggers use the effective timezone (ยง7); authorization states (`denied`, `provisional`) map to the same graceful-degradation UI.
 - **Web landing/admin:** no dose notifications (browser push is out of MVP).
 
