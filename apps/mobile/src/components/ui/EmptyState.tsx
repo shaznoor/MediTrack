@@ -21,7 +21,7 @@ export function EmptyState({ icon, title, message, actionLabel, onAction }: Empt
   return (
     <View style={styles.base}>
       <View style={[styles.iconWrap, { backgroundColor: theme.colors.brandSoft }]}>
-        <Icon name={icon} size={28} color={theme.colors.brand} />
+        <Icon name={icon} size={28} color={theme.colors.brandText} />
       </View>
       <Text variant="heading" style={styles.title}>
         {title}

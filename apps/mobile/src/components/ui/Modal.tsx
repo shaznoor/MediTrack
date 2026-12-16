@@ -24,7 +24,7 @@ export function Modal({ visible, title, onClose, children }: ModalProps) {
         accessibilityLabel="Close dialog"
       >
         <Pressable
-          style={[styles.card, { backgroundColor: theme.colors.surface }]}
+          style={[styles.card, { backgroundColor: theme.colors.elevated }]}
           onPress={(e) => e.stopPropagation()}
         >
           {title ? (
@@ -41,6 +41,6 @@ export function Modal({ visible, title, onClose, children }: ModalProps) {
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
-  card: { width: '100%', maxWidth: 420, borderRadius: radiusToken.xl, padding: spacing.xl },
+  card: { width: '100%', maxWidth: 420, borderRadius: radiusToken['2xl'], padding: spacing.xl },
   title: { marginBottom: spacing.md },
 });

@@ -41,7 +41,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#227a70",
+          "color": "#d42e5f",
           "defaultChannel": "medication-reminders",
           "enableRemoteNotifications": false
         }

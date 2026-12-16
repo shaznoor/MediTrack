@@ -1,65 +1,54 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { spacing } from '@meditrack/ui-tokens';
 
-import { useTheme } from '../../theme/useTheme';
-import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { Text } from './Text';
 
 export interface ScreenHeaderProps {
-  title: string;
+  /** Left out where the content below starts with its own large title. */
+  title?: string;
   subtitle?: string;
   onBack?: () => void;
+  /** Shown before the title, such as a profile picture. */
+  leading?: React.ReactNode;
   right?: React.ReactNode;
 }
 
 /** Standard screen title bar (below safe-area inset). Back affordance optional. */
-export function ScreenHeader({ title, subtitle, onBack, right }: ScreenHeaderProps) {
-  const theme = useTheme();
+export function ScreenHeader({ title, subtitle, onBack, leading, right }: ScreenHeaderProps) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.base, { paddingTop: insets.top + spacing.md }]}>
-      <View style={styles.row}>
-        {onBack ? (
-          <Pressable
-            onPress={onBack}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            hitSlop={12}
-            style={styles.back}
-          >
-            <Icon name="chevron-forward" size={24} color={theme.colors.textPrimary} />
-          </Pressable>
-        ) : (
-          <View style={styles.backSpacer} />
-        )}
-        <View style={styles.titles}>
-          <Text variant="title">{title}</Text>
-          {subtitle ? (
-            <Text variant="caption" color="secondary">
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
-        <View style={styles.right}>{right}</View>
+      {onBack ? <IconButton icon="back" label="Go back" onPress={onBack} /> : null}
+      {leading}
+      <View style={styles.titles}>
+        {title ? (
+          <Text variant="title" accessibilityRole="header">
+            {title}
+          </Text>
+        ) : null}
+        {subtitle ? (
+          <Text variant="caption" color="secondary">
+            {subtitle}
+          </Text>
+        ) : null}
       </View>
+      {right}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  base: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  back: {
-    width: 40,
-    height: 40,
+  base: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    transform: [{ scaleX: -1 }],
+    gap: spacing.md,
+    minHeight: 44,
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.lg,
   },
-  backSpacer: { width: 40 },
   titles: { flex: 1 },
-  right: { minWidth: 40, alignItems: 'flex-end' },
 });

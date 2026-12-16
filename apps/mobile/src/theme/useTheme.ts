@@ -3,9 +3,9 @@ import { useColorScheme } from 'react-native';
 import {
   colors,
   radius,
-  shadows,
   spacing,
   textStyles,
+  tones,
   type ColorTokens,
 } from '@meditrack/ui-tokens';
 
@@ -16,7 +16,7 @@ export interface Theme {
   colors: ColorTokens;
   spacing: typeof spacing;
   radius: typeof radius;
-  shadows: typeof shadows;
+  tones: (typeof tones)['light'];
   text: typeof textStyles;
 }
 
@@ -25,5 +25,5 @@ export function useTheme(): Theme {
   const system = useColorScheme();
   const preference = useThemeStore((s) => s.preference);
   const scheme = preference === 'system' ? (system === 'dark' ? 'dark' : 'light') : preference;
-  return { scheme, colors: colors[scheme], spacing, radius, shadows, text: textStyles };
+  return { scheme, colors: colors[scheme], tones: tones[scheme], spacing, radius, text: textStyles };
 }

@@ -49,7 +49,7 @@ export function ChoiceChips<T extends string | number>({
               style={[
                 styles.chip,
                 {
-                  backgroundColor: on ? theme.colors.brandSoft : theme.colors.surface,
+                  backgroundColor: on ? theme.colors.brandSoft : theme.colors.background,
                   borderColor: on
                     ? theme.colors.brand
                     : error
@@ -79,10 +79,10 @@ const styles = StyleSheet.create({
   chip: {
     minHeight: 48,
     minWidth: 48,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderRadius: radiusToken.md,
+    borderRadius: radiusToken.full,
   },
 });

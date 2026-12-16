@@ -10,7 +10,7 @@ import { useTheme } from '../../theme/useTheme';
 export function Notice({ title, children }: { title: string; children: React.ReactNode }) {
   const theme = useTheme();
   return (
-    <Card style={[styles.base, { borderColor: theme.colors.warning }]}>
+    <Card style={[styles.base, { backgroundColor: theme.colors.warningSoft }]}>
       <Text variant="bodyMedium">{title}</Text>
       {children}
     </Card>

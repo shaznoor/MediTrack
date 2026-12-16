@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { radius as radiusToken, spacing } from '@meditrack/ui-tokens';
+import { fonts, radius as radiusToken, spacing } from '@meditrack/ui-tokens';
 
 import { useTheme } from '../../theme/useTheme';
 import { Text } from './Text';
@@ -22,7 +22,7 @@ export function Badge({ label, tone = 'neutral' }: { label: string; tone?: Badge
             : theme.colors.surfaceMuted;
   const fg =
     tone === 'brand'
-      ? theme.colors.brand
+      ? theme.colors.brandText
       : tone === 'success'
         ? theme.colors.success
         : tone === 'warning'
@@ -32,7 +32,7 @@ export function Badge({ label, tone = 'neutral' }: { label: string; tone?: Badge
             : theme.colors.textSecondary;
   return (
     <View style={[styles.base, { backgroundColor: bg }]}>
-      <Text variant="caption" style={{ color: fg, fontWeight: '600' }}>
+      <Text variant="caption" style={{ color: fg, fontFamily: fonts.medium }}>
         {label}
       </Text>
     </View>
@@ -42,8 +42,8 @@ export function Badge({ label, tone = 'neutral' }: { label: string; tone?: Badge
 const styles = StyleSheet.create({
   base: {
     alignSelf: 'flex-start',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 2,
     borderRadius: radiusToken.full,
   },
 });

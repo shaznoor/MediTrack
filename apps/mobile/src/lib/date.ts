@@ -39,3 +39,7 @@ export const formatDateTime = (iso: string): string => format(parseISO(iso), 'd 
 /** "Tue 15 Dec 2026" from a date-only value. */
 export const formatWeekday = (isoDate: string): string =>
   format(parseISO(isoDate), 'EEE d MMM yyyy');
+
+/** "17 December", or "Friday, 18 December" with its weekday, from a date-only value. */
+export const formatDay = (isoDate: string, weekday = false): string =>
+  format(parseISO(isoDate), weekday ? 'EEEE, d MMMM' : 'd MMMM');

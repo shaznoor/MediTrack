@@ -3,15 +3,11 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
-import type { Medication } from '@meditrack/types';
 
 import {
-  Avatar,
-  Button,
-  Card,
+  IconButton,
   EmptyState,
   ErrorState,
-  Icon,
   Input,
   ScreenHeader,
   SegmentedControl,
@@ -19,13 +15,17 @@ import {
   Text,
 } from '../../components/ui';
 import {
-  medicationSummary,
+  FORM_LABELS,
+  formatStrength,
+  medicationStatus,
   selectMedications,
   type MedicationFilter,
   type MedicationSort,
 } from '../../domain/medication';
+import { todayIso } from '../../lib/date';
 import { useTheme } from '../../theme/useTheme';
 import { medicationErrorMessage, useMedications } from './hooks';
+import { MedicationCard } from './MedicationCard';
 import { MedicationStatusBadge } from './MedicationStatusBadge';
 import { Notice } from './Notice';
 
@@ -33,28 +33,6 @@ const FILTERS = [
   { value: 'active', label: 'Active' },
   { value: 'archived', label: 'Archived' },
 ] as const;
-
-function MedicationCard({ medication, onPress }: { medication: Medication; onPress: () => void }) {
-  const theme = useTheme();
-  const summary = medicationSummary(medication);
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityHint="Opens details">
-      <Card style={styles.card}>
-        <Avatar name={medication.name} />
-        <View style={styles.text}>
-          <Text variant="bodyMedium">{medication.name}</Text>
-          {summary ? (
-            <Text variant="caption" color="secondary">
-              {summary}
-            </Text>
-          ) : null}
-          <MedicationStatusBadge medication={medication} />
-        </View>
-        <Icon name="chevron-forward" size={20} color={theme.colors.textSecondary} />
-      </Card>
-    </Pressable>
-  );
-}
 
 export function MedicationListScreen() {
   const theme = useTheme();
@@ -81,7 +59,7 @@ export function MedicationListScreen() {
     ) : (
       <View style={styles.skeletons} accessibilityLabel="Loading medications">
         {[0, 1, 2].map((i) => (
-          <Skeleton key={i} height={92} />
+          <Skeleton key={i} height={84} radius={20} />
         ))}
       </View>
     )
@@ -104,12 +82,19 @@ export function MedicationListScreen() {
       icon="pill"
       title="No active medications"
       message="Add a medication to keep its details in one place."
+      actionLabel="Add medication"
+      onAction={() => router.push('/medication/new')}
     />
   );
 
   return (
     <View style={[styles.flex, { backgroundColor: theme.colors.background }]}>
-      <ScreenHeader title="Medications" />
+      <ScreenHeader
+        title="Medications"
+        right={
+          <IconButton icon="settings" label="Settings" onPress={() => router.push('/settings')} />
+        }
+      />
       <FlatList
         data={visible}
         keyExtractor={(m) => m.id}
@@ -126,7 +111,6 @@ export function MedicationListScreen() {
         }
         ListHeaderComponent={
           <View style={styles.controls}>
-            <Button title="Add medication" onPress={() => router.push('/medication/new')} />
             {all && query.error ? (
               <Notice title="This list may be out of date">
                 <Text variant="caption" color="secondary">
@@ -165,12 +149,22 @@ export function MedicationListScreen() {
           </View>
         }
         ListEmptyComponent={empty}
-        renderItem={({ item }) => (
-          <MedicationCard
-            medication={item}
-            onPress={() => router.push({ pathname: '/medication/[id]', params: { id: item.id } })}
-          />
-        )}
+        renderItem={({ item }) => {
+          const strength = formatStrength(item);
+          return (
+            <MedicationCard
+              form={item.form}
+              overline={item.form && FORM_LABELS[item.form]}
+              title={strength ? `${item.name}, ${strength}` : item.name}
+              onPress={() => router.push({ pathname: '/medication/[id]', params: { id: item.id } })}
+            >
+              {/* The Active and Archived lists already say the ordinary case. */}
+              {['upcoming', 'ended'].includes(medicationStatus(item, todayIso())) ? (
+                <MedicationStatusBadge medication={item} />
+              ) : null}
+            </MedicationCard>
+          );
+        }}
       />
     </View>
   );
@@ -182,6 +176,4 @@ const styles = StyleSheet.create({
   controls: { gap: spacing.md },
   sort: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   skeletons: { gap: spacing.md },
-  card: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  text: { flex: 1, gap: spacing.xs },
 });

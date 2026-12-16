@@ -70,7 +70,7 @@ export default function LoginScreen() {
           </Card>
         ) : null}
         {error ? (
-          <Card style={[styles.errorCard, { borderColor: theme.colors.danger }]}>
+          <Card style={{ backgroundColor: theme.colors.dangerSoft }}>
             <Text variant="bodyMedium" color="danger">
               {error}
             </Text>
@@ -157,10 +157,9 @@ export default function LoginScreen() {
         <Text variant="caption" color="secondary" style={styles.footer}>
           New to MediTrack?{' '}
           <Text
-            variant="caption"
+            variant="label"
             color="brand"
             onPress={() => router.push('/(auth)/register')}
-            style={{ fontWeight: '600' }}
           >
             Create an account
           </Text>
@@ -180,7 +179,6 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.xl, gap: spacing.lg, paddingBottom: spacing['3xl'] },
   configCard: { gap: spacing.sm },
-  errorCard: { borderWidth: 1.5 },
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   divider: { flex: 1, height: 1 },
   footer: { textAlign: 'center' },

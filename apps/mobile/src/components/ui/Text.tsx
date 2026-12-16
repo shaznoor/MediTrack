@@ -1,10 +1,11 @@
 import React from 'react';
 import { Text as RNText, type TextProps as RNTextProps, type TextStyle } from 'react-native';
 
+import type { textStyles } from '@meditrack/ui-tokens';
+
 import { useTheme } from '../../theme/useTheme';
 
-export type TextVariant =
-  'display' | 'title' | 'heading' | 'body' | 'bodyMedium' | 'caption' | 'label';
+export type TextVariant = keyof typeof textStyles;
 
 export interface TextProps extends RNTextProps {
   variant?: TextVariant;
@@ -14,16 +15,13 @@ export interface TextProps extends RNTextProps {
 
 /** Themed text primitive. All screens use this instead of raw RN Text. */
 export function Text({ variant = 'body', color = 'primary', style, ...rest }: TextProps) {
-  const theme = useTheme();
-  const paletteColor =
-    color === 'primary'
-      ? theme.colors.textPrimary
-      : color === 'secondary'
-        ? theme.colors.textSecondary
-        : color === 'brand'
-          ? theme.colors.brand
-          : color === 'danger'
-            ? theme.colors.danger
-            : theme.colors.success;
-  return <RNText {...rest} style={[theme.text[variant], { color: paletteColor }, style]} />;
+  const { colors, text } = useTheme();
+  const tint = {
+    primary: colors.textPrimary,
+    secondary: colors.textSecondary,
+    brand: colors.brandText,
+    danger: colors.danger,
+    success: colors.success,
+  }[color];
+  return <RNText {...rest} style={[text[variant], { color: tint }, style]} />;
 }

@@ -68,7 +68,7 @@ export default function VerifyEmailScreen() {
         </Card>
 
         {error ? (
-          <Card style={[styles.errorCard, { borderColor: theme.colors.danger }]}>
+          <Card style={{ backgroundColor: theme.colors.dangerSoft }}>
             <Text variant="bodyMedium" color="danger">
               {error}
             </Text>
@@ -110,7 +110,7 @@ export default function VerifyEmailScreen() {
         />
         <Text variant="caption" color="secondary" style={styles.footer}>
           Wrong email?{' '}
-          <Text variant="caption" color="brand" onPress={() => router.replace('/(auth)/register')} style={{ fontWeight: '600' }}>
+          <Text variant="label" color="brand" onPress={() => router.replace('/(auth)/register')}>
             Start over
           </Text>
         </Text>
@@ -122,6 +122,5 @@ export default function VerifyEmailScreen() {
 const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.xl, gap: spacing.lg, paddingBottom: spacing['3xl'] },
   intro: { gap: spacing.sm },
-  errorCard: { borderWidth: 1.5 },
   footer: { textAlign: 'center' },
 });

@@ -81,7 +81,7 @@ export default function RegisterScreen() {
           </Card>
         ) : null}
         {error ? (
-          <Card style={[styles.errorCard, { borderColor: theme.colors.danger }]}>
+          <Card style={{ backgroundColor: theme.colors.dangerSoft }}>
             <Text variant="bodyMedium" color="danger">
               {error}
             </Text>
@@ -180,7 +180,7 @@ export default function RegisterScreen() {
         />
         <Text variant="caption" color="secondary" style={styles.footer}>
           Already have an account?{' '}
-          <Text variant="caption" color="brand" onPress={() => router.push('/(auth)/login')} style={{ fontWeight: '600' }}>
+          <Text variant="label" color="brand" onPress={() => router.push('/(auth)/login')}>
             Sign in
           </Text>
         </Text>
@@ -199,7 +199,6 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.xl, gap: spacing.lg, paddingBottom: spacing['3xl'] },
   configCard: { gap: spacing.sm },
-  errorCard: { borderWidth: 1.5 },
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   divider: { flex: 1, height: 1 },
   footer: { textAlign: 'center' },

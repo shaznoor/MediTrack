@@ -2,7 +2,7 @@
 
 /*
  * MediTrack web theme (Tailwind v4).
- * Hex values mirror packages/ui-tokens light palette — keep in sync there.
+ * The landing page keeps the earlier teal palette; packages/ui-tokens now holds the mobile look.
  */
 @theme {
   --color-brand-50: #effaf8;

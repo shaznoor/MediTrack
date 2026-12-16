@@ -1,7 +1,7 @@
 import React, { forwardRef } from 'react';
 import { StyleSheet, TextInput as RNTextInput, View, type TextInputProps } from 'react-native';
 
-import { radius as radiusToken, spacing } from '@meditrack/ui-tokens';
+import { fonts, radius as radiusToken, spacing } from '@meditrack/ui-tokens';
 
 import { useTheme } from '../../theme/useTheme';
 import { Text } from './Text';
@@ -32,7 +32,7 @@ export const Input = forwardRef<React.ElementRef<typeof RNTextInput>, InputProps
         style={[
           styles.field,
           {
-            backgroundColor: theme.colors.surface,
+            backgroundColor: theme.colors.background,
             borderColor: error ? theme.colors.danger : theme.colors.border,
             color: theme.colors.textPrimary,
           },
@@ -57,9 +57,10 @@ const styles = StyleSheet.create({
   field: {
     minHeight: 52,
     borderWidth: 1,
-    borderRadius: radiusToken.md,
+    borderRadius: radiusToken.lg,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     fontSize: 16,
+    fontFamily: fonts.regular,
   },
 });

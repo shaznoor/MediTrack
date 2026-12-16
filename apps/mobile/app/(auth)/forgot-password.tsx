@@ -43,14 +43,14 @@ export default function ForgotPasswordScreen() {
     >
       <View style={styles.body}>
         {error ? (
-          <Card style={[styles.errorCard, { borderColor: theme.colors.danger }]}>
+          <Card style={{ backgroundColor: theme.colors.dangerSoft }}>
             <Text variant="bodyMedium" color="danger">
               {error}
             </Text>
           </Card>
         ) : null}
         {sent ? (
-          <Card style={{ borderColor: theme.colors.success, borderWidth: 1.5 }}>
+          <Card style={{ backgroundColor: theme.colors.successSoft }}>
             <Text variant="bodyMedium" color="success">
               Check your inbox
             </Text>
@@ -88,7 +88,7 @@ export default function ForgotPasswordScreen() {
         )}
         <Text variant="caption" color="secondary" style={styles.footer}>
           Remembered it?{' '}
-          <Text variant="caption" color="brand" onPress={() => router.replace('/(auth)/login')} style={{ fontWeight: '600' }}>
+          <Text variant="label" color="brand" onPress={() => router.replace('/(auth)/login')}>
             Back to sign in
           </Text>
         </Text>
@@ -99,6 +99,5 @@ export default function ForgotPasswordScreen() {
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.xl, gap: spacing.lg, paddingBottom: spacing['3xl'] },
-  errorCard: { borderWidth: 1.5 },
   footer: { textAlign: 'center' },
 });

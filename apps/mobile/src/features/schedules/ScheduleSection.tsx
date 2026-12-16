@@ -5,7 +5,17 @@ import { StyleSheet, View } from 'react-native';
 import type { Medication, ScheduleWithSlots } from '@meditrack/types';
 import { spacing } from '@meditrack/ui-tokens';
 
-import { Badge, Button, Card, ConfirmDialog, Skeleton, Text, useToast } from '../../components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  ListGroup,
+  SectionHeader,
+  Skeleton,
+  Text,
+  useToast,
+} from '../../components/ui';
 import {
   describeRecurrence,
   effectiveTimezone,
@@ -33,31 +43,41 @@ export function ScheduleSection({ medication }: { medication: Medication }) {
     router.push({ pathname: '/medication/schedule/[id]', params: { id: medication.id } });
 
   return (
-    <Card style={styles.card}>
-      <Text variant="heading">Schedule</Text>
+    <View style={styles.section}>
+      <SectionHeader
+        title="Schedule"
+        right={
+          query.data ? (
+            <Badge
+              label={query.data.isActive ? 'On' : 'Paused'}
+              tone={query.data.isActive ? 'success' : 'neutral'}
+            />
+          ) : null
+        }
+      />
       {query.error ? (
-        <>
+        <Card style={styles.card}>
           <Text color="danger">{scheduleErrorMessage(query.error)}</Text>
           <Button title="Try again" variant="secondary" onPress={() => void query.refetch()} />
-        </>
+        </Card>
       ) : null}
       {query.data ? (
         <Plan medication={medication} schedule={query.data} onEdit={open} />
       ) : query.data === null ? (
-        <>
+        <Card style={styles.card}>
           <Text color="secondary">
             {medication.isActive
               ? 'No schedule yet.'
               : 'No schedule. Restore this medication to add one.'}
           </Text>
           {medication.isActive ? <Button title="Add schedule" onPress={open} /> : null}
-        </>
+        </Card>
       ) : query.error ? null : (
         <View accessibilityLabel="Loading schedule">
-          <Skeleton height={72} />
+          <Skeleton height={72} radius={20} />
         </View>
       )}
-    </Card>
+    </View>
   );
 }
 
@@ -91,47 +111,54 @@ function Plan({
 
   return (
     <>
-      <View style={styles.heading}>
-        <Text variant="bodyMedium" style={styles.flex}>
-          {describeRecurrence(schedule)}
-        </Text>
-        <Badge
-          label={schedule.isActive ? 'On' : 'Paused'}
-          tone={schedule.isActive ? 'success' : 'neutral'}
-        />
-      </View>
-      <View>
+      <ListGroup>
         {schedule.slots.map((s) => (
-          <Text key={s.id}>{s.label ? `${s.localTime} · ${s.label}` : s.localTime}</Text>
-        ))}
-      </View>
-      <Text variant="caption" color="secondary">
-        {`${dates} · ${schedule.timezoneMode === 'home' ? 'Home time' : 'Local time'} (${timezone})`}
-      </Text>
-
-      {schedule.isActive ? (
-        next.length > 0 ? (
-          <View style={styles.next}>
-            <Text variant="label">Next times</Text>
-            {next.map((o) => (
-              <Text key={o.occurrenceId}>{describeOccurrence(o)}</Text>
-            ))}
+          <View key={s.id} style={styles.slot}>
+            <Text variant="bodyStrong" color="brand">
+              {s.localTime}
+            </Text>
+            {s.label ? (
+              <Text color="secondary" style={styles.slotLabel}>
+                {s.label}
+              </Text>
+            ) : null}
           </View>
+        ))}
+        <View>
+          <Text variant="bodyMedium">{describeRecurrence(schedule)}</Text>
+          <Text variant="caption" color="secondary">
+            {`${dates} · ${schedule.timezoneMode === 'home' ? 'Home time' : 'Local time'} (${timezone})`}
+          </Text>
+        </View>
+      </ListGroup>
+
+      <Card style={styles.card}>
+        {schedule.isActive ? (
+          next.length > 0 ? (
+            <View>
+              <Text variant="label" color="secondary">
+                Next times
+              </Text>
+              {next.map((o) => (
+                <Text key={o.occurrenceId}>{describeOccurrence(o)}</Text>
+              ))}
+            </View>
+          ) : (
+            <Text color="secondary">
+              {overlapsMedication(schedule, medication)
+                ? 'No upcoming times.'
+                : 'No upcoming times: the medication’s own start and end dates leave out these days.'}
+            </Text>
+          )
         ) : (
           <Text color="secondary">
-            {overlapsMedication(schedule, medication)
-              ? 'No upcoming times.'
-              : 'No upcoming times: the medication’s own start and end dates leave out these days.'}
+            {medication.isActive
+              ? 'Paused: nothing is planned until you resume it.'
+              : 'Paused because the medication is archived.'}
           </Text>
-        )
-      ) : (
-        <Text color="secondary">
-          {medication.isActive
-            ? 'Paused: nothing is planned until you resume it.'
-            : 'Paused because the medication is archived.'}
-        </Text>
-      )}
-      {schedule.isActive ? <ReminderStatus /> : null}
+        )}
+        {schedule.isActive ? <ReminderStatus /> : null}
+      </Card>
 
       <Button title="Edit schedule" variant="secondary" disabled={busy} onPress={onEdit} />
       {medication.isActive ? (
@@ -154,7 +181,7 @@ function Plan({
       ) : null}
       <Button
         title="Delete schedule"
-        variant="ghost"
+        variant="dangerGhost"
         disabled={busy}
         onPress={() => setConfirm(true)}
       />
@@ -183,8 +210,8 @@ function describeOccurrence(o: ScheduledOccurrence): string {
 }
 
 const styles = StyleSheet.create({
+  section: { gap: spacing.md },
   card: { gap: spacing.md },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  flex: { flex: 1 },
-  next: { gap: 2 },
+  slot: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  slotLabel: { flex: 1, textAlign: 'right' },
 });

@@ -36,7 +36,7 @@ export function FieldButton({
         style={[
           styles.field,
           {
-            backgroundColor: theme.colors.surface,
+            backgroundColor: theme.colors.background,
             borderColor: error ? theme.colors.danger : theme.colors.border,
           },
         ]}
@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     borderWidth: 1,
-    borderRadius: radiusToken.md,
+    borderRadius: radiusToken.lg,
     paddingHorizontal: spacing.lg,
   },
   text: { flex: 1 },

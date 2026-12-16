@@ -30,7 +30,7 @@ export function BottomSheet({ visible, title, onClose, children }: BottomSheetPr
           style={[
             styles.sheet,
             {
-              backgroundColor: theme.colors.surface,
+              backgroundColor: theme.colors.elevated,
               paddingBottom: Math.max(insets.bottom, spacing.md),
             },
           ]}

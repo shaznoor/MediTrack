@@ -51,7 +51,7 @@ check(
 );
 check(
   'unauth on tabs -> welcome',
-  mod.resolveAuthRoute({ ...base, segmentPath: '(tabs)/settings' }),
+  mod.resolveAuthRoute({ ...base, segmentPath: '(tabs)/history' }),
   '/welcome',
 );
 check(
@@ -173,9 +173,14 @@ check(
   null,
 );
 check(
-  'authed on real settings tab stays',
-  mod.resolveAuthRoute({ ...authed, segmentPath: mod.segmentsToPath(['(tabs)', 'settings']) }),
+  'authed on settings stays',
+  mod.resolveAuthRoute({ ...authed, segmentPath: mod.segmentsToPath(['settings']) }),
   null,
+);
+check(
+  'signed out on settings -> welcome',
+  mod.resolveAuthRoute({ ...base, segmentPath: mod.segmentsToPath(['settings']) }),
+  '/welcome',
 );
 check(
   'authed on real tabs home stays',

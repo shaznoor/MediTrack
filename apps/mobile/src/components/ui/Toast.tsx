@@ -50,7 +50,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       ? theme.colors.success
       : toast?.tone === 'error'
         ? theme.colors.danger
-        : theme.colors.brand;
+        : theme.colors.brandText;
   const iconName =
     toast?.tone === 'success' ? 'check' : toast?.tone === 'error' ? 'warning' : 'info';
 
@@ -65,7 +65,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             styles.base,
             {
               bottom: Math.max(insets.bottom, spacing.md) + spacing.md,
-              backgroundColor: theme.colors.surface,
+              backgroundColor: theme.colors.elevated,
               borderColor: theme.colors.border,
               opacity,
             },

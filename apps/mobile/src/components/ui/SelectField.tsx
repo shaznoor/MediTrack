@@ -62,7 +62,7 @@ export function SelectField<T extends string>({
                 <Text color={selected ? 'brand' : 'primary'} style={styles.text}>
                   {text}
                 </Text>
-                {selected ? <Icon name="check" size={20} color={theme.colors.brand} /> : null}
+                {selected ? <Icon name="check" size={20} color={theme.colors.brandText} /> : null}
               </Pressable>
             );
           })}

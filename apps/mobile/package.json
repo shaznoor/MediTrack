@@ -11,10 +11,11 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "test": "node --test scripts/tests/medications.test.mjs scripts/tests/reminders.test.mjs && node scripts/tests/run-schedule-tests.mjs && node scripts/tests/verify-auth-utils.mjs && node scripts/spikes/verify-occurrence-id.mjs && node scripts/spikes/verify-sqlite.mjs && jest",
+    "test": "node --test scripts/tests/medications.test.mjs scripts/tests/reminders.test.mjs scripts/tests/day-plan.test.mjs && node scripts/tests/run-schedule-tests.mjs && node scripts/tests/verify-auth-utils.mjs && node scripts/spikes/verify-occurrence-id.mjs && node scripts/spikes/verify-sqlite.mjs && jest",
     "build": "tsc --noEmit"
   },
   "dependencies": {
+    "@expo-google-fonts/poppins": "^0.4.1",
     "@expo/vector-icons": "^15.1.1",
     "@hookform/resolvers": "^7.0.12",
     "@meditrack/types": "workspace:*",

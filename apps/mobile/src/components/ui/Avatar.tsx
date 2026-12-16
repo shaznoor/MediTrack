@@ -30,7 +30,7 @@ export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
         },
       ]}
     >
-      <Text variant="bodyMedium" style={{ color: theme.colors.brand }}>
+      <Text variant="bodyMedium" color="brand">
         {initials(name) || '?'}
       </Text>
     </View>

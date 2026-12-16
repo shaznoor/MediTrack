@@ -1,3 +1,7 @@
+import { Poppins_400Regular } from '@expo-google-fonts/poppins/400Regular';
+import { Poppins_500Medium } from '@expo-google-fonts/poppins/500Medium';
+import { Poppins_600SemiBold } from '@expo-google-fonts/poppins/600SemiBold';
+import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
@@ -66,6 +70,7 @@ function InnerLayout() {
         <Stack.Screen name="(auth)/reset-password" />
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="settings" />
         <Stack.Screen name="+not-found" />
       </Stack>
     </AuthGate>
@@ -73,6 +78,9 @@ function InnerLayout() {
 }
 
 export default function RootLayout() {
+  // Bundled with the app. If they can't be read, carry on in the phone's own font.
+  const [loaded, error] = useFonts({ Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold });
+  if (!loaded && !error) return null;
   return (
     <AppProviders>
       <InnerLayout />

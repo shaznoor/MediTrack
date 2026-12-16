@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 import {
@@ -19,28 +19,34 @@ import {
   BottomSheet,
   Button,
   Card,
-  Icon,
+  ChoiceChips,
   Input,
   LoadingIndicator,
   Modal,
   ScrollScreen,
+  SectionHeader,
+  SegmentedControl,
   Skeleton,
   Text,
   useToast,
-} from '../../src/components/ui';
-import { runSqliteSpike } from '../../src/data/sqlite-spike';
-import { authService, AuthServiceError } from '../../src/features/auth/auth-service';
-import { profileService } from '../../src/features/auth/profile-service';
-import { ReminderNames, ReminderStatus } from '../../src/features/reminders/ReminderStatus';
-import { getSupabaseClient } from '../../src/lib/supabase';
-import { useAuthStore } from '../../src/stores/auth-store';
-import { useThemeStore } from '../../src/stores/theme-store';
-import { useTheme } from '../../src/theme/useTheme';
+} from '../src/components/ui';
+import { runSqliteSpike } from '../src/data/sqlite-spike';
+import { authService, AuthServiceError } from '../src/features/auth/auth-service';
+import { profileService } from '../src/features/auth/profile-service';
+import { ReminderNames, ReminderStatus } from '../src/features/reminders/ReminderStatus';
+import { getSupabaseClient } from '../src/lib/supabase';
+import { useAuthStore } from '../src/stores/auth-store';
+import { useThemeStore } from '../src/stores/theme-store';
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
+];
+
+const TIMEZONE_OPTIONS: { value: TimezoneMode; label: string }[] = [
+  { value: 'home', label: 'Home' },
+  { value: 'device', label: 'This device' },
 ];
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -51,7 +57,6 @@ const PROVIDER_LABELS: Record<string, string> = {
 };
 
 export default function SettingsScreen() {
-  const theme = useTheme();
   const toast = useToast();
   const router = useRouter();
   const preference = useThemeStore((s) => s.preference);
@@ -190,13 +195,13 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollScreen inTabs title="Profile & settings" subtitle="Your account and preferences">
+    <ScrollScreen title="Settings" onBack={() => router.back()}>
       <View style={styles.body}>
         {/* ---- Profile ---- */}
         <Card style={styles.profile}>
           <Avatar name={displayName} size={52} />
           <View style={styles.profileText}>
-            <Text variant="bodyMedium">{displayName}</Text>
+            <Text variant="bodyStrong">{displayName}</Text>
             <Text variant="caption" color="secondary">
               {isAnonymous ? 'Guest account — no recovery if this device is lost' : (user.email ?? '')}
             </Text>
@@ -204,7 +209,7 @@ export default function SettingsScreen() {
           <Badge label={isAnonymous ? 'Guest' : 'Account'} tone={isAnonymous ? 'warning' : 'success'} />
         </Card>
 
-        <Text variant="heading">Profile</Text>
+        <SectionHeader title="Profile" />
         <Card style={styles.section}>
           <Controller
             control={nameForm.control}
@@ -231,22 +236,20 @@ export default function SettingsScreen() {
             Email: {isAnonymous ? 'not linked yet' : (user.email ?? '—')}
             {user.email_confirmed_at ? ' · verified' : isAnonymous ? '' : ' · not verified'}
           </Text>
-          <View style={styles.badgeRow}>
-            {identities.length > 0 ? (
-              identities.map((idn) => (
+          {identities.length > 0 ? (
+            <View style={styles.badgeRow}>
+              {identities.map((idn) => (
                 <Badge key={idn.id} label={PROVIDER_LABELS[idn.provider] ?? idn.provider} tone="brand" />
-              ))
-            ) : (
-              <Badge label="No identities (device session)" tone="neutral" />
-            )}
-          </View>
+              ))}
+            </View>
+          ) : null}
         </Card>
 
         {/* ---- Guest upgrade / linking ---- */}
         {isAnonymous ? (
           <>
-            <Text variant="heading">Secure your account</Text>
-            <Card style={[styles.section, { borderColor: theme.colors.warning, borderWidth: 1.5 }]}>
+            <SectionHeader title="Secure your account" />
+            <Card style={styles.section}>
               <Text variant="body" color="secondary">
                 Linking keeps this exact account and all its data — nothing is copied or merged.
                 If the email/identity already belongs to another account, linking will stop and
@@ -312,40 +315,18 @@ export default function SettingsScreen() {
         ) : null}
 
         {/* ---- Timezone ---- */}
-        <Text variant="heading">Timezone</Text>
+        <SectionHeader title="Timezone" />
         <Card style={styles.section}>
           <Text variant="body">
             Home timezone: <Text variant="bodyMedium">{profile.homeTimezone}</Text>
           </Text>
-          <View style={styles.themeRow}>
-            {(
-              [
-                { value: 'home' as TimezoneMode, label: 'Home' },
-                { value: 'device' as TimezoneMode, label: 'This device' },
-              ]
-            ).map((o) => {
-              const selected = profile.timezoneMode === o.value;
-              return (
-                <Pressable
-                  key={o.value}
-                  onPress={() => void setTimezoneMode(o.value)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  style={[
-                    styles.themeChip,
-                    {
-                      backgroundColor: selected ? theme.colors.brandSoft : theme.colors.surfaceMuted,
-                      borderColor: selected ? theme.colors.brand : theme.colors.border,
-                    },
-                  ]}
-                >
-                  <Text variant="label" color={selected ? 'brand' : 'secondary'}>
-                    {o.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <ChoiceChips
+            label="New schedules follow"
+            options={TIMEZONE_OPTIONS}
+            selected={[profile.timezoneMode]}
+            disabled={busy === 'tz'}
+            onPress={(mode) => void setTimezoneMode(mode)}
+          />
           <Text variant="caption" color="secondary">
             {profile.timezoneMode === 'home'
               ? 'New schedules keep to your home timezone while you travel.'
@@ -355,54 +336,37 @@ export default function SettingsScreen() {
         </Card>
 
         {/* ---- Reminders ---- */}
-        <Text variant="heading">Reminders</Text>
+        <SectionHeader title="Reminders" />
         <Card style={styles.section}>
           <ReminderStatus />
           <ReminderNames />
         </Card>
 
         {/* ---- Appearance ---- */}
-        <Text variant="heading">Appearance</Text>
-        <View style={styles.themeRow}>
-          {THEME_OPTIONS.map((o) => {
-            const selected = preference === o.value;
-            return (
-              <Pressable
-                key={o.value}
-                onPress={() => setPreference(o.value)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                style={[
-                  styles.themeChip,
-                  {
-                    backgroundColor: selected ? theme.colors.brandSoft : theme.colors.surfaceMuted,
-                    borderColor: selected ? theme.colors.brand : theme.colors.border,
-                  },
-                ]}
-              >
-                <Icon name="contrast" size={18} color={selected ? theme.colors.brand : theme.colors.textSecondary} />
-                <Text variant="label" color={selected ? 'brand' : 'secondary'}>
-                  {o.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <SectionHeader title="Appearance" />
+        <SegmentedControl
+          label="Appearance"
+          options={THEME_OPTIONS}
+          value={preference}
+          onChange={setPreference}
+        />
 
         {/* ---- Account actions ---- */}
-        <Text variant="heading">Account</Text>
+        <SectionHeader title="Account" />
         <Button title="Sign out" variant="secondary" onPress={() => setSignOutOpen(true)} />
         <Text variant="caption" color="secondary">
-          Account deletion and data export arrive in Phase 4.
+          Account deletion and data export aren’t available yet.
         </Text>
 
-        {/* ---- Spikes & design system (retained from Phase 1) ---- */}
-        <Text variant="heading">Technical spikes (Phase 1)</Text>
+        {/* ---- Spikes & design system: development builds only ---- */}
+        {__DEV__ ? (
+          <>
+        <SectionHeader title="Technical spikes (Phase 1)" />
         <Card style={styles.section}>
           <Button title="Run SQLite spike" variant="secondary" loading={spikeBusy} onPress={() => void runSqlite()} />
         </Card>
 
-        <Text variant="heading">Design system</Text>
+        <SectionHeader title="Design system" />
         <View style={styles.rowButtons}>
           <Button title="Bottom sheet" variant="secondary" onPress={() => setSheetOpen(true)} style={styles.flex} />
           <Button title="Modal" variant="secondary" onPress={() => setModalOpen(true)} style={styles.flex} />
@@ -412,6 +376,8 @@ export default function SettingsScreen() {
           <Skeleton height={18} width="85%" />
           <Skeleton height={18} width="45%" />
         </View>
+          </>
+        ) : null}
 
         <Text variant="caption" color="secondary" style={styles.note}>
           MediTrack 0.1.0 · Medication reminders are not medical advice.
@@ -421,8 +387,7 @@ export default function SettingsScreen() {
       <BottomSheet visible={sheetOpen} title="Design tokens" onClose={() => setSheetOpen(false)}>
         <View style={styles.sheetBody}>
           <Text variant="body" color="secondary">
-            Soft teal brand, blue accent, green success — defined once in @meditrack/ui-tokens and
-            shared with web.
+            Rose accent on white and soft grey, set in Poppins — defined once in @meditrack/ui-tokens.
           </Text>
           <View style={styles.badgeRow}>
             <Badge label="Brand" tone="brand" />
@@ -483,17 +448,6 @@ const styles = StyleSheet.create({
   profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   profileText: { flex: 1, gap: 2 },
   section: { gap: spacing.md },
-  themeRow: { flexDirection: 'row', gap: spacing.md },
-  themeChip: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    borderRadius: 12,
-    borderWidth: 1.5,
-  },
   rowButtons: { flexDirection: 'row', gap: spacing.md },
   flex: { flex: 1 },
   sheetBody: { gap: spacing.lg, paddingBottom: spacing.md },

@@ -35,6 +35,17 @@ export function useSchedule(medicationId: UUID) {
   });
 }
 
+/** Every active schedule. The same cached list the reminders are planned from. */
+export function useActiveSchedules() {
+  const userId = useUserId();
+  return useQuery({
+    queryKey: activeSchedulesKey(userId),
+    queryFn: () => scheduleRepository.listActive(),
+    enabled: !!userId,
+    retry: false,
+  });
+}
+
 /** Shares the cache rules: store the server's answer, and re-read after any failure. */
 function useScheduleMutation<V, R extends ScheduleWithSlots | void>(
   mutationFn: (v: V) => Promise<R>,

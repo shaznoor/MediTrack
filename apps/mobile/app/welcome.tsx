@@ -15,7 +15,7 @@ import { useTheme } from '../src/theme/useTheme';
 const BENEFITS = [
   { icon: 'bell' as const, title: 'Reminders that work offline', text: 'Dose reminders fire on-device — no connection needed.' },
   { icon: 'calendar' as const, title: 'Clear daily schedule', text: 'See today’s doses at a glance, across time zones.' },
-  { icon: 'check' as const, title: 'Simple tracking', text: 'Mark doses taken or skipped and review your history.' },
+  { icon: 'pill' as const, title: 'Your medicines in one place', text: 'Keep names, strengths and instructions together.' },
 ];
 
 export default function WelcomeScreen() {
@@ -50,7 +50,7 @@ export default function WelcomeScreen() {
       >
         <View style={styles.hero}>
           <View style={[styles.logo, { backgroundColor: theme.colors.brandSoft }]}>
-            <Icon name="pill" size={40} color={theme.colors.brand} />
+            <Icon name="pill" size={40} color={theme.colors.brandText} />
           </View>
           <Text variant="display" style={styles.title}>
             Never miss a dose{'\n'}that matters.
@@ -65,11 +65,11 @@ export default function WelcomeScreen() {
         <View style={styles.benefits}>
           {BENEFITS.map((b) => (
             <Card key={b.title} style={styles.benefit}>
-              <View style={[styles.benefitIcon, { backgroundColor: theme.colors.brandSoft }]}>
-                <Icon name={b.icon} size={22} color={theme.colors.brand} />
+              <View style={[styles.benefitIcon, { backgroundColor: theme.colors.background }]}>
+                <Icon name={b.icon} size={22} color={theme.colors.brandText} />
               </View>
               <View style={styles.benefitText}>
-                <Text variant="bodyMedium">{b.title}</Text>
+                <Text variant="bodyStrong">{b.title}</Text>
                 <Text variant="caption" color="secondary">
                   {b.text}
                 </Text>

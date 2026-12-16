@@ -43,6 +43,10 @@ Deliverables: `README.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, `d
 
 **Status (2026-12-16):** planning, reconciling, permissions, tap handling and automated tests are in place, with no database change. Android delivery, exact alarms and all changes pass on a phone in Expo Go; taps, reboot and app update need an installed build, and iOS is untested. Details: PHASE_5_REPORT.md. Offline sync is Phase 6 and dose records are Phase 7 (owner briefs).
 
+## Interface redesign (2026-12-17, between phases, approved by the owner)
+
+Rose and soft-grey look with Poppins, after the owner's Dribbble reference, for every mobile screen. Tabs are Today, Medications and History with a central add button; Settings opens from the gear, and the Schedule tab became the day strip on Today. Today lists real scheduled times (`src/domain/day-plan.ts`, read-only, from the Phase 4 engine). History is still sample data, and recording doses stays in Phase 7. No database or reminder-planning change. Seen on Android in Expo Go, light and dark; the signed-out screens, iOS and large system text are not checked yet.
+
 ## Remaining scope of the original Phase 3 — schedules, notifications, offline sync; history/calendar/adherence; web landing
 
 Goal: the core reminder loop (carried from the original Phase 2 scope: medication CRUD + migrations/RLS for clinical tables, schedule/occurrence `domain/` engine with DST tests, dose materialization with immutable status history, SQLite mirror + outbox sync, local-notification reconciliation, fully-wired Today screen), then review/reporting surfaces and public web presence.

@@ -23,7 +23,7 @@ export function SegmentedControl<T extends string>({
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
-      style={[styles.track, { backgroundColor: theme.colors.surfaceMuted }]}
+      style={[styles.track, { backgroundColor: theme.colors.surface }]}
     >
       {options.map((o) => {
         const selected = o.value === value;
@@ -33,9 +33,13 @@ export function SegmentedControl<T extends string>({
             onPress={() => onChange(o.value)}
             accessibilityRole="radio"
             accessibilityState={{ selected }}
-            style={[styles.segment, selected && { backgroundColor: theme.colors.brandSoft }]}
+            style={[styles.segment, selected && { backgroundColor: theme.colors.brand }]}
           >
-            <Text variant="label" color={selected ? 'brand' : 'secondary'}>
+            <Text
+              variant="label"
+              color="secondary"
+              style={selected ? { color: theme.colors.textOnBrand } : undefined}
+            >
               {o.label}
             </Text>
           </Pressable>
@@ -46,12 +50,12 @@ export function SegmentedControl<T extends string>({
 }
 
 const styles = StyleSheet.create({
-  track: { flexDirection: 'row', borderRadius: radiusToken.md, padding: spacing.xs },
+  track: { flexDirection: 'row', borderRadius: radiusToken.full, padding: spacing.xs },
   segment: {
     flex: 1,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radiusToken.sm,
+    borderRadius: radiusToken.full,
   },
 });

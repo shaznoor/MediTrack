@@ -413,6 +413,14 @@ describe('tapping a reminder', () => {
     expect(mockRouter.push).toHaveBeenCalledWith(target);
   });
 
+  test('opens from settings, which is outside the tabs', async () => {
+    mockTapped = { data: dose };
+    mockSegments = ['settings'];
+    mockPathname = '/settings';
+    await show();
+    expect(mockRouter.push).toHaveBeenCalledWith(target);
+  });
+
   test('already on that medication: nothing to open', async () => {
     mockTapped = { data: dose };
     mockSegments = ['medication', '[id]'];

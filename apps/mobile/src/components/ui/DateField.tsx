@@ -104,10 +104,10 @@ export function DateField({
                       styles.cell,
                       styles.day,
                       iso === today && { borderColor: theme.colors.brand },
-                      selected && { backgroundColor: theme.colors.brandSoft },
+                      selected && { backgroundColor: theme.colors.brand },
                     ]}
                   >
-                    <Text color={selected ? 'brand' : 'primary'}>{format(d, 'd')}</Text>
+                    <Text style={selected ? { color: theme.colors.textOnBrand } : undefined}>{format(d, 'd')}</Text>
                   </Pressable>
                 );
               })}
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   month: { flex: 1, textAlign: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', minHeight: 44 * 7 },
   cell: { width: `${100 / 7}%`, height: 44, alignItems: 'center', justifyContent: 'center' },
-  day: { borderWidth: 1, borderColor: 'transparent', borderRadius: radiusToken.sm },
+  day: { borderWidth: 1, borderColor: 'transparent', borderRadius: radiusToken.full },
   actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
   flex: { flex: 1 },
 });

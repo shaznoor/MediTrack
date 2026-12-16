@@ -12,7 +12,7 @@ import { radius as radiusToken, spacing } from '@meditrack/ui-tokens';
 import { useTheme } from '../../theme/useTheme';
 import { Text } from './Text';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerGhost';
 
 export interface ButtonProps extends Omit<PressableProps, 'style'> {
   title: string;
@@ -49,7 +49,9 @@ export function Button({
       ? theme.colors.textOnBrand
       : variant === 'secondary'
         ? theme.colors.textPrimary
-        : theme.colors.brand;
+        : variant === 'dangerGhost'
+          ? theme.colors.danger
+          : theme.colors.brandText;
   return (
     <Pressable
       {...rest}
@@ -70,17 +72,15 @@ export function Button({
         styles.base,
         {
           backgroundColor: bg,
-          borderColor: theme.colors.border,
           opacity: isDisabled ? 0.55 : pressed ? 0.85 : 1,
         },
-        variant === 'secondary' && styles.outlined,
         style,
       ]}
     >
       {loading ? (
         <ActivityIndicator color={fg} size="small" />
       ) : (
-        <Text variant="bodyMedium" style={{ color: fg }}>
+        <Text variant="bodyMedium" style={{ color: fg, textAlign: 'center' }}>
           {title}
         </Text>
       )}
@@ -93,11 +93,8 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    borderRadius: radiusToken.lg,
-    borderWidth: 1,
-    borderColor: 'transparent',
+    borderRadius: radiusToken.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  outlined: { borderWidth: 1 },
 });

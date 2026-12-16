@@ -25,7 +25,7 @@ export function ReminderTaps() {
       return;
     }
     // After a cold start, wait until the sign-in gate has let the user into the app.
-    if (group !== '(tabs)' && group !== 'medication') return;
+    if (!group || !['(tabs)', 'medication', 'settings'].includes(group)) return;
     forgetTappedNotification();
     if (pathname !== `/medication/${payload.medicationId}`) {
       // A deleted medication, or another account's, shows "Medication not found" there.

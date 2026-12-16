@@ -6,10 +6,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '@meditrack/ui-tokens';
 import type { UUID } from '@meditrack/types';
 
-import { Button, Card, ConfirmDialog, ScreenHeader, Text, useToast } from '../../components/ui';
+import {
+  Button,
+  ConfirmDialog,
+  IconButton,
+  InfoTile,
+  ListGroup,
+  ListRow,
+  ScreenHeader,
+  SectionHeader,
+  Text,
+  useToast,
+} from '../../components/ui';
 import { FORM_LABELS, formatStrength, ROUTE_LABELS } from '../../domain/medication';
 import { formatDate, formatDateTime } from '../../lib/date';
 import { useTheme } from '../../theme/useTheme';
+import { useSchedule } from '../schedules/hooks';
 import { ScheduleSection } from '../schedules/ScheduleSection';
 import {
   isMedicationMissing,
@@ -18,20 +30,10 @@ import {
   useMedication,
   useSetMedicationActive,
 } from './hooks';
+import { MedicationIcon } from './MedicationIcon';
 import { MedicationLoadState } from './MedicationLoadState';
 import { MedicationStatusBadge } from './MedicationStatusBadge';
 import { Notice } from './Notice';
-
-function Detail({ label, value }: { label: string; value: string | null }) {
-  return (
-    <View style={styles.detail}>
-      <Text variant="caption" color="secondary">
-        {label}
-      </Text>
-      <Text color={value ? 'primary' : 'secondary'}>{value ?? 'Not specified'}</Text>
-    </View>
-  );
-}
 
 export function MedicationDetailScreen({ id }: { id: UUID }) {
   const theme = useTheme();
@@ -39,6 +41,7 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
   const router = useRouter();
   const toast = useToast();
   const query = useMedication(id);
+  const schedule = useSchedule(id).data;
   const setActive = useSetMedicationActive();
   const remove = useDeleteMedication();
   const [confirm, setConfirm] = useState<'archive' | 'delete' | null>(null);
@@ -74,9 +77,14 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
       onError,
     });
 
+  const strength = formatStrength(m);
+  const kind = [m.form && FORM_LABELS[m.form], m.route && ROUTE_LABELS[m.route]]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <View style={[styles.flex, { backgroundColor: theme.colors.background }]}>
-      <ScreenHeader title="Medication" onBack={() => router.back()} />
+      <ScreenHeader onBack={() => router.back()} />
       <ScrollView
         contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + spacing['2xl'] }]}
         refreshControl={
@@ -96,31 +104,54 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
             </Text>
           </Notice>
         ) : null}
+        <MedicationIcon form={m.form} size="lg" />
         <View style={styles.heading}>
-          <Text variant="title">{m.name}</Text>
-          {m.genericName ? <Text color="secondary">Generic name: {m.genericName}</Text> : null}
-          <MedicationStatusBadge medication={m} />
+          <View style={styles.flex}>
+            <Text variant="display" accessibilityRole="header">
+              {m.name}
+            </Text>
+            {m.genericName ? <Text color="secondary">Generic name: {m.genericName}</Text> : null}
+            {kind ? <Text color="secondary">{kind}</Text> : null}
+          </View>
+          <IconButton
+            icon="edit"
+            label="Edit medication"
+            disabled={busy}
+            onPress={() =>
+              router.push({ pathname: '/medication/edit/[id]', params: { id: m.id } })
+            }
+          />
         </View>
-        <Card style={styles.card}>
-          <Detail label="Strength" value={formatStrength(m)} />
-          <Detail label="Dosage form" value={m.form && FORM_LABELS[m.form]} />
-          <Detail label="How it’s taken" value={m.route && ROUTE_LABELS[m.route]} />
-          <Detail label="Start date" value={m.startDate && formatDate(m.startDate)} />
-          <Detail label="End date" value={m.endDate && formatDate(m.endDate)} />
-        </Card>
-        <Card style={styles.card}>
-          <Detail label="Instructions" value={m.instructions} />
-          <Detail label="Notes" value={m.notes} />
-        </Card>
+        <MedicationStatusBadge medication={m} />
+        {strength || schedule ? (
+          <View style={styles.tiles}>
+            {strength ? (
+              <InfoTile icon="pill" tone="rose" value={strength} label="Strength" />
+            ) : null}
+            {schedule ? (
+              <InfoTile
+                icon="time"
+                tone="blue"
+                value={`${schedule.slots.length} ${schedule.slots.length === 1 ? 'time' : 'times'}`}
+                label={schedule.frequencyType === 'daily' ? 'A day' : 'On dose days'}
+              />
+            ) : null}
+          </View>
+        ) : null}
+
         <ScheduleSection medication={m} />
+
+        <SectionHeader title="Details" />
+        <ListGroup>
+          <ListRow label="Start date" value={m.startDate && formatDate(m.startDate)} />
+          <ListRow label="End date" value={m.endDate && formatDate(m.endDate)} />
+          <ListRow stacked label="Instructions" value={m.instructions} />
+          <ListRow stacked label="Notes" value={m.notes} />
+        </ListGroup>
         <Text variant="caption" color="secondary">
           Last updated {formatDateTime(m.updatedAt)}
         </Text>
-        <Button
-          title="Edit medication"
-          disabled={busy}
-          onPress={() => router.push({ pathname: '/medication/edit/[id]', params: { id: m.id } })}
-        />
+
         {m.isActive ? (
           <Button
             title="Archive medication"
@@ -139,7 +170,7 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
         )}
         <Button
           title="Delete medication"
-          variant="ghost"
+          variant="dangerGhost"
           disabled={busy}
           onPress={() => setConfirm('delete')}
         />
@@ -170,7 +201,6 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   body: { paddingHorizontal: spacing.xl, gap: spacing.md },
-  heading: { gap: spacing.xs },
-  card: { gap: spacing.md },
-  detail: { gap: 2 },
+  heading: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  tiles: { flexDirection: 'row', gap: spacing.md },
 });

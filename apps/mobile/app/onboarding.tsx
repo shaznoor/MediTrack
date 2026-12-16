@@ -84,7 +84,7 @@ function OnboardingForm() {
     <ScrollScreen title="Set up MediTrack" subtitle="Timezone preferences">
       <View style={styles.body}>
         {error ? (
-          <Card style={[styles.errorCard, { borderColor: theme.colors.danger }]}>
+          <Card style={{ backgroundColor: theme.colors.dangerSoft }}>
             <Text variant="bodyMedium" color="danger">
               {error}
             </Text>
@@ -114,7 +114,7 @@ function OnboardingForm() {
               <Card
                 style={[
                   styles.modeCard,
-                  selected && { borderColor: theme.colors.brand, borderWidth: 2 },
+                  { borderColor: selected ? theme.colors.brand : theme.colors.surface },
                 ]}
               >
                 <Text variant="bodyMedium" color={selected ? 'brand' : 'primary'}>
@@ -147,6 +147,5 @@ function OnboardingForm() {
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.xl, gap: spacing.lg, paddingBottom: spacing['3xl'] },
-  modeCard: { gap: spacing.xs },
-  errorCard: { borderWidth: 1.5 },
+  modeCard: { gap: spacing.xs, borderWidth: 2 },
 });

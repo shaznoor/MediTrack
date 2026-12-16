@@ -2,54 +2,27 @@
  * @meditrack/ui-tokens — MediTrack design tokens (Phase 1).
  *
  * Single source of truth for colour, typography, spacing, radius, shadows.
- * Consumed by:
- *  - mobile via NativeWind (tailwind.config maps to these values) and, if the
- *    NativeWind spike fails, via StyleSheet (documented fallback);
- *  - web via Tailwind CSS config referencing the same hex values.
+ * Consumed by mobile through `useTheme()` and StyleSheet. The web landing page
+ * still has its own earlier teal palette (apps/web/src/app/globals.css).
  *
- * Direction: modern minimal healthcare — clean whites, soft teal/blue
- * accents, subtle green highlights, rounded cards, accessible contrast
- * (text colours ≥ 4.5:1 on their surfaces in both themes).
+ * Direction: white pages, soft grey borderless cards, a rose accent, large
+ * medicine icons, Poppins. Text colours are ≥ 4.5:1 on every surface they are
+ * used on, in both themes; check any change against that.
  */
 
 export const palette = {
-  // Brand: soft teal/blue
-  teal50: '#effaf8',
-  teal100: '#d7f2ec',
-  teal200: '#b2e4d8',
-  teal300: '#80cfc0',
-  teal400: '#4bb3a5',
-  teal500: '#2e9689',
-  teal600: '#227a70',
-  teal700: '#1c625b',
-  teal800: '#184f4a',
-  teal900: '#15423e',
-  // Blue accent
-  blue500: '#2f7de1',
-  blue600: '#2567bd',
-  blue50: '#eef5fd',
-  // Green highlight (success / taken)
-  green500: '#34a853',
-  green600: '#288a43',
-  green50: '#ecf7ee',
-  green100: '#d8efdd',
-  // Neutrals (slightly blue-grey, healthcare-clean)
-  slate50: '#f7f9fb',
-  slate100: '#eef2f6',
-  slate200: '#dfe7ee',
-  slate300: '#c3d0dc',
-  slate400: '#9db0c0',
-  slate500: '#72879a',
-  slate600: '#556b7f',
-  slate700: '#435766',
-  slate800: '#2b3d4b',
-  slate900: '#16242f',
-  // Semantic
-  amber500: '#d9930d',
-  amber50: '#fdf3e3',
-  red500: '#d64545',
-  red600: '#b93535',
-  red50: '#fdeeee',
+  rose50: '#fdeef3',
+  rose300: '#ff8fab',
+  rose600: '#d42e5f',
+  rose700: '#c9285a',
+  ink900: '#16161d',
+  ink800: '#23232d',
+  ink700: '#343441',
+  ink600: '#5a5b6d',
+  ink300: '#b4b4c2',
+  ink200: '#dcdce4',
+  ink100: '#e4e4eb',
+  ink50: '#f1f1f5',
   white: '#ffffff',
   black: '#000000',
 } as const;
@@ -57,17 +30,23 @@ export const palette = {
 export type Palette = typeof palette;
 
 export interface ColorTokens {
+  /** Pages, and anything sitting on a card: icon tiles, text fields. */
   background: string;
+  /** Cards. */
   surface: string;
+  /** Quiet controls; visible on both pages and cards. */
   surfaceMuted: string;
+  /** Dialogs, sheets and messages above the page. */
+  elevated: string;
   border: string;
   textPrimary: string;
   textSecondary: string;
   textOnBrand: string;
+  /** Fills behind `textOnBrand`. */
   brand: string;
-  brandPressed: string;
+  /** Brand-coloured text and icons. */
+  brandText: string;
   brandSoft: string;
-  accent: string;
   success: string;
   successSoft: string;
   warning: string;
@@ -79,117 +58,92 @@ export interface ColorTokens {
 
 export const lightColors: ColorTokens = {
   background: palette.white,
-  surface: palette.white,
-  surfaceMuted: palette.slate50,
-  border: palette.slate200,
-  textPrimary: palette.slate900,
-  textSecondary: palette.slate600,
+  surface: palette.ink50,
+  surfaceMuted: palette.ink100,
+  elevated: palette.white,
+  border: palette.ink200,
+  textPrimary: palette.ink900,
+  textSecondary: palette.ink600,
   textOnBrand: palette.white,
-  brand: palette.teal600,
-  brandPressed: palette.teal700,
-  brandSoft: palette.teal50,
-  accent: palette.blue600,
-  success: palette.green600,
-  successSoft: palette.green50,
-  warning: palette.amber500,
-  warningSoft: palette.amber50,
-  danger: palette.red600,
-  dangerSoft: palette.red50,
-  overlay: 'rgba(22, 36, 47, 0.45)',
+  brand: palette.rose600,
+  brandText: palette.rose700,
+  brandSoft: palette.rose50,
+  success: '#1b6e3a',
+  successSoft: '#e3f3e8',
+  warning: '#8a4b00',
+  warningSoft: '#fdf0dc',
+  danger: '#b42318',
+  dangerSoft: '#fdeceb',
+  overlay: 'rgba(22, 22, 29, 0.45)',
 };
 
 export const darkColors: ColorTokens = {
-  background: palette.slate900,
-  surface: '#1e3342',
-  surfaceMuted: '#243b4d',
-  border: '#33506a',
-  textPrimary: '#f2f6f9',
-  textSecondary: '#b8c7d4',
-  textOnBrand: palette.white,
-  brand: palette.teal400,
-  brandPressed: palette.teal300,
-  brandSoft: '#173c39',
-  accent: '#7db4f2',
-  success: '#6fce8b',
-  successSoft: '#173d24',
-  warning: '#f2b84b',
-  warningSoft: '#453310',
-  danger: '#f28b8b',
-  dangerSoft: '#4a2020',
+  background: palette.ink900,
+  surface: palette.ink800,
+  surfaceMuted: palette.ink700,
+  elevated: palette.ink800,
+  border: '#3d3d4b',
+  textPrimary: '#f5f5f8',
+  textSecondary: palette.ink300,
+  textOnBrand: palette.ink900,
+  brand: palette.rose300,
+  brandText: palette.rose300,
+  brandSoft: '#43222e',
+  success: '#7dd69a',
+  successSoft: '#1c3a28',
+  warning: '#f5c065',
+  warningSoft: '#42320f',
+  danger: '#ff9d94',
+  dangerSoft: '#4a2220',
   overlay: 'rgba(0, 0, 0, 0.6)',
 };
 
 export type ColorScheme = 'light' | 'dark';
 export const colors: Record<ColorScheme, ColorTokens> = { light: lightColors, dark: darkColors };
 
-/** System font stack — no webfont download in Phase 1 (keeps offline-first + bundle lean). */
-export const typography = {
-  fontFamily: {
-    sans: undefined, // platform default
+/** Icon and tint pairs that tell medicine types apart. Decorative: never the only cue. */
+export type Tone = 'blue' | 'violet' | 'teal' | 'amber' | 'rose' | 'green' | 'slate';
+export const tones: Record<ColorScheme, Record<Tone, { icon: string; soft: string }>> = {
+  light: {
+    blue: { icon: '#1d5fa8', soft: '#e6f1fb' },
+    violet: { icon: '#5a4bbd', soft: '#eeedfe' },
+    teal: { icon: '#0f6e56', soft: '#e1f5ee' },
+    amber: { icon: '#8a4b00', soft: '#faeeda' },
+    rose: { icon: '#a32c56', soft: '#fbeaf0' },
+    green: { icon: '#3b6d11', soft: '#eaf3de' },
+    slate: { icon: '#4a4b5c', soft: '#e9e9f0' },
   },
-  fontSize: {
-    xs: 12,
-    sm: 14,
-    base: 16,
-    lg: 18,
-    xl: 20,
-    '2xl': 24,
-    '3xl': 30,
+  dark: {
+    blue: { icon: '#8fc2f5', soft: '#1b3148' },
+    violet: { icon: '#b9b1f5', soft: '#2c2850' },
+    teal: { icon: '#6fd3b0', soft: '#143a30' },
+    amber: { icon: '#f5c065', soft: '#3f2f12' },
+    rose: { icon: '#f7a3c0', soft: '#42222f' },
+    green: { icon: '#a9d377', soft: '#273817' },
+    slate: { icon: '#c3c3d0', soft: '#343441' },
   },
-  lineHeight: {
-    xs: 16,
-    sm: 20,
-    base: 24,
-    lg: 28,
-    xl: 28,
-    '2xl': 32,
-    '3xl': 36,
-  },
-  fontWeight: {
-    regular: '400',
-    medium: '500',
-    semibold: '600',
-    bold: '700',
-  },
+};
+
+/**
+ * Poppins, one file per weight. Weight comes from the family name: adding
+ * `fontWeight` as well makes the phone fake a second, heavier weight.
+ */
+export const fonts = {
+  regular: 'Poppins_400Regular',
+  medium: 'Poppins_500Medium',
+  semibold: 'Poppins_600SemiBold',
 } as const;
 
-/** Text styles (mobile StyleSheet-shaped; web maps via Tailwind classes). */
+/** Text styles. Poppins is tall: line heights below 1.4 clip it on Android. */
 export const textStyles = {
-  display: {
-    fontSize: typography.fontSize['3xl'],
-    lineHeight: typography.lineHeight['3xl'],
-    fontWeight: typography.fontWeight.bold,
-  },
-  title: {
-    fontSize: typography.fontSize['2xl'],
-    lineHeight: typography.lineHeight['2xl'],
-    fontWeight: typography.fontWeight.bold,
-  },
-  heading: {
-    fontSize: typography.fontSize.xl,
-    lineHeight: typography.lineHeight.xl,
-    fontWeight: typography.fontWeight.semibold,
-  },
-  body: {
-    fontSize: typography.fontSize.base,
-    lineHeight: typography.lineHeight.base,
-    fontWeight: typography.fontWeight.regular,
-  },
-  bodyMedium: {
-    fontSize: typography.fontSize.base,
-    lineHeight: typography.lineHeight.base,
-    fontWeight: typography.fontWeight.medium,
-  },
-  caption: {
-    fontSize: typography.fontSize.sm,
-    lineHeight: typography.lineHeight.sm,
-    fontWeight: typography.fontWeight.regular,
-  },
-  label: {
-    fontSize: typography.fontSize.sm,
-    lineHeight: typography.lineHeight.sm,
-    fontWeight: typography.fontWeight.medium,
-  },
+  display: { fontSize: 28, lineHeight: 40, fontFamily: fonts.semibold },
+  title: { fontSize: 22, lineHeight: 32, fontFamily: fonts.semibold },
+  heading: { fontSize: 17, lineHeight: 26, fontFamily: fonts.semibold },
+  body: { fontSize: 15, lineHeight: 24, fontFamily: fonts.regular },
+  bodyMedium: { fontSize: 15, lineHeight: 24, fontFamily: fonts.medium },
+  bodyStrong: { fontSize: 15, lineHeight: 24, fontFamily: fonts.semibold },
+  caption: { fontSize: 13, lineHeight: 20, fontFamily: fonts.regular },
+  label: { fontSize: 14, lineHeight: 20, fontFamily: fonts.medium },
 } as const;
 
 export const spacing = {
@@ -213,40 +167,4 @@ export const radius = {
   xl: 20,
   '2xl': 24,
   full: 9999,
-} as const;
-
-/** React Native shadow props; web uses `webShadow` box-shadow strings. */
-export const shadows = {
-  none: {
-    shadowColor: palette.black,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0,
-    shadowRadius: 0,
-    elevation: 0,
-    webShadow: 'none',
-  },
-  sm: {
-    shadowColor: palette.slate900,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
-    webShadow: '0 1px 4px rgba(22, 36, 47, 0.06)',
-  },
-  md: {
-    shadowColor: palette.slate900,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.07,
-    shadowRadius: 12,
-    elevation: 3,
-    webShadow: '0 4px 12px rgba(22, 36, 47, 0.08)',
-  },
-  lg: {
-    shadowColor: palette.slate900,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.1,
-    shadowRadius: 24,
-    elevation: 6,
-    webShadow: '0 8px 24px rgba(22, 36, 47, 0.12)',
-  },
 } as const;

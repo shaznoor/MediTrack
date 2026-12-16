@@ -77,7 +77,7 @@ export function FormScreen({
           styles.footer,
           {
             borderTopColor: theme.colors.border,
-            paddingBottom: Math.max(insets.bottom, spacing.md),
+            paddingBottom: insets.bottom + spacing.md,
           },
         ]}
       >
