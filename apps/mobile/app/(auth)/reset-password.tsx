@@ -44,7 +44,7 @@ export default function ResetPasswordScreen() {
     <ScrollScreen title="Set a new password" subtitle="Choose a strong new password">
       <View style={styles.body}>
         {!hasSession ? (
-          <Card>
+          <Card style={styles.waiting}>
             <Text variant="bodyMedium">Waiting for the reset link…</Text>
             <Text variant="body" color="secondary">
               Open the reset link from your email on this device. Once it connects, you can set a
@@ -111,5 +111,6 @@ export default function ResetPasswordScreen() {
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.xl, gap: spacing.lg, paddingBottom: spacing['3xl'] },
+  waiting: { gap: spacing.md },
   errorCard: { borderWidth: 1.5 },
 });

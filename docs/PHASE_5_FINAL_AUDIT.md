@@ -93,6 +93,7 @@ Each defect had a test that failed before its fix and passes now.
 | `pnpm turbo typecheck lint test --force` | 14/14 tasks |
 | Medication and reminder tests | 58/58 (23 + 35) |
 | Screen, reminder and gateway tests | 58/58 in 4 suites, including two for F12, two for the restart message and three for the screen edges |
+| Screen edges seen on a phone | 17 Dec 2026, commit `36f6251`, Expo Go on the POCO C71: welcome, register, sign-in (also with the keyboard open), reset password, verify email, set a new password (waiting state only), timezone setup, Today, Schedule, History and Settings stay clear of the status and navigation bars. The restart message shows in Settings. Two small layout faults found there are fixed since: the cut-off "Medications" tab label (seen fixed on the phone) and tight spacing on the new-password page (not seen on the phone). Not seen in an installed build |
 | Scheduling engine | Passes in the same run; unchanged since Phase 4 |
 | `pnpm test:db` (throwaway database) | 144/144 |
 | Web build | Pass |

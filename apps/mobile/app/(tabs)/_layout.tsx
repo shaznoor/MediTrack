@@ -19,7 +19,8 @@ export default function TabsLayout() {
         tabBarActiveTintColor: theme.colors.brand,
         tabBarInactiveTintColor: theme.colors.textSecondary,
         tabBarStyle: { backgroundColor: theme.colors.surface, borderTopColor: theme.colors.border },
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+        // Cancels the tab's own 5pt side padding, so "Medications" fits on a 360pt-wide phone.
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '600', marginHorizontal: -5 },
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: tabIcon('home') }} />
