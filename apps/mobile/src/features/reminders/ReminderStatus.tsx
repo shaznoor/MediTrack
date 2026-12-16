@@ -6,6 +6,7 @@ import { spacing } from '@meditrack/ui-tokens';
 import { Button, ChoiceChips, Modal, Text, useToast } from '../../components/ui';
 import { notificationGateway } from '../../data/notification-gateway';
 import { useAuthStore } from '../../stores/auth-store';
+import { useReminderHealth } from './health';
 import { useNotificationAccess, useRequestReminders, useSetShowNames } from './hooks';
 
 /** Whether reminders work on this phone, and the one step that would fix it. Never prompts by itself. */
@@ -13,6 +14,7 @@ export function ReminderStatus() {
   const toast = useToast();
   const access = useNotificationAccess();
   const [asking, setAsking] = useState(false);
+  const { incomplete, unread, retry } = useReminderHealth();
   const failed = () => toast('Couldn’t open that. Try your phone’s settings.', 'error');
 
   if (!notificationGateway.supported) {
@@ -51,7 +53,14 @@ export function ReminderStatus() {
   }
   return (
     <View style={styles.group}>
-      <Text>Reminders are on.</Text>
+      {incomplete || unread ? (
+        <>
+          <Text>Some reminders may be missing on this phone.</Text>
+          <Button title="Try again" variant="secondary" onPress={retry} />
+        </>
+      ) : (
+        <Text>Reminders are on.</Text>
+      )}
       {exact ? null : (
         <>
           <Caption>

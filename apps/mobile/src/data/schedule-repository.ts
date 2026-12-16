@@ -52,7 +52,7 @@ export interface SaveSchedule {
 export interface ScheduleRepository {
   /** The medication's current schedule (active or paused), or null. */
   getForMedication(medicationId: UUID): Promise<ScheduleWithSlots | null>;
-  /** Every active schedule with the parts of its medication that reminders need. */
+  /** Every active schedule with the parts of its medication that reminders need. Complete, or an error. */
   listActive(): Promise<ReminderSource[]>;
   /** Saves the schedule and adds, changes and removes its times in one step. */
   save(request: SaveSchedule): Promise<ScheduleWithSlots>;
@@ -190,20 +190,34 @@ export function createSupabaseScheduleRepository(
   return {
     getForMedication: find,
     async listActive() {
-      const { data, error, status } = await client()
-        .from('medication_schedules')
-        .select(
-          `${COLUMNS}, medication:medications!inner(id, name, start_date, end_date, is_active, deleted_at)`,
-        )
-        .eq('is_active', true)
-        .is('deleted_at', null)
-        .is('slots.deleted_at', null)
-        .eq('medication.is_active', true)
-        .is('medication.deleted_at', null)
-        .order('id')
-        .returns<ActiveRow[]>();
-      if (error) return fail('list_active', error, status);
-      return (data ?? []).map((r) => ({
+      const rows: ActiveRow[] = [];
+      let total = 0;
+      // The server cuts long lists short without an error, so ask how many there are and read on.
+      // Ids never change, so paging by them can't skip or repeat a schedule.
+      do {
+        const query = client()
+          .from('medication_schedules')
+          .select(
+            `${COLUMNS}, medication:medications!inner(id, name, start_date, end_date, is_active, deleted_at)`,
+            rows.length === 0 ? { count: 'exact' } : {},
+          )
+          .eq('is_active', true)
+          .is('deleted_at', null)
+          .is('slots.deleted_at', null)
+          .eq('medication.is_active', true)
+          .is('medication.deleted_at', null)
+          .order('id');
+        const last = rows[rows.length - 1];
+        const { data, error, status, count } = await (
+          last ? query.gt('id', last.id) : query
+        ).returns<ActiveRow[]>();
+        if (error) return fail('list_active', error, status);
+        if (!last) total = count ?? Infinity;
+        // Part of the list would cancel the other schedules' reminders, so it counts as a failure.
+        if (data.length === 0 && rows.length < total) return fail('list_active', {}, status);
+        rows.push(...data);
+      } while (rows.length < total);
+      return rows.map((r) => ({
         schedule: fromRow(r),
         medication: {
           id: r.medication.id,

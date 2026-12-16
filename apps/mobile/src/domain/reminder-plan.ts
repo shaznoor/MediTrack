@@ -21,6 +21,8 @@ export const KEEP_GOING_ID = `${REMINDER_PREFIX}keep-going`;
 export const REMINDER_WINDOW_DAYS = 30;
 /** iOS keeps at most 64 pending notifications per app; the rest are left free. */
 export const REMINDER_LIMIT = { ios: 50, android: 200 } as const;
+/** The most the phone can hold: Apple's limit, and well inside Android's 500 alarms. */
+export const REMINDER_MAX = { ios: 64, android: 400 } as const;
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -55,8 +57,8 @@ export interface ReminderPlan {
   reminders: Reminder[];
   /** Due just now: neither scheduled again nor cancelled. */
   keep: string[];
-  /** Schedules that could not be calculated; the others are unaffected. */
-  failed: number;
+  /** Medications whose schedule could not be calculated; the others are unaffected. */
+  failed: UUID[];
 }
 
 export const reminderId = (occurrenceId: UUID) => `${REMINDER_PREFIX}${occurrenceId}`;
@@ -80,7 +82,7 @@ export function planReminders({
   const end = now + windowDays * DAY;
   const due: { at: number; name: string; occurrence: ScheduledOccurrence }[] = [];
   const keep: string[] = [];
-  let failed = 0;
+  const failed: UUID[] = [];
   let moreLater = false;
 
   for (const { schedule, medication } of sources) {
@@ -102,7 +104,7 @@ export function planReminders({
       }
       moreLater ||= nextOccurrences({ schedule, medication, zones }, end, 1).length > 0;
     } catch {
-      failed++;
+      failed.push(medication.id);
     }
   }
 

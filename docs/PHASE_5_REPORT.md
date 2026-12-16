@@ -26,7 +26,9 @@ Schedules → Phase 4 engine → **plan** → **reconciler** → phone.
 | `features/reminders/ReminderTaps.tsx` | Opens the medication for a tapped reminder |
 | `features/reminders/ReminderStatus.tsx` | "Reminders are on/off" with the one step that fixes it |
 
-The Phase 4 engine is unchanged. The schedule repository gained one read-only query, `listActive`, which joins each active schedule to its medication.
+The Phase 4 engine is unchanged. The schedule repository gained one read-only query, `listActive`, which joins each active schedule to its medication. It reads every page, or fails.
+
+The [final audit](PHASE_5_FINAL_AUDIT.md) found four defects, fixed on 16 December.
 
 **Rules**
 
@@ -58,8 +60,8 @@ The channel error happens even with no options set, and with or without an Expo 
 | Check | Result |
 | --- | --- |
 | `pnpm turbo typecheck lint test --force` | 14/14 tasks |
-| Reminder plan and reconciler | 29/29 |
-| Reminder screens, changes, permissions and taps | 21/21 |
+| Reminder plan, reconciler and schedule reading | 35/35 |
+| Reminder screens, changes, permissions and taps | 26/26 |
 | Notification gateway (mocked native module) | 5/5 |
 | Phase 4 engine; Phase 4 and 3 screens; Phase 3 medications; Phase 2 sign-in | 27/27 in 5 machine timezones; 20/20; 23/23; pass |
 | `pnpm test:db` | 144/144 (no database change in this phase) |
@@ -134,7 +136,7 @@ Clock-change days are covered by the engine tests; on a device, set the date to 
 - A force stop on Android silences reminders until the app is opened.
 - Focus modes, battery savers and muted channels can hide or delay reminders. Delivery is never guaranteed.
 - With exact alarms on, Android shows an alarm icon in the status bar.
-- Reminders are read in one request. More than 1,000 active schedules would be cut off silently (as A3).
+- If some reminders can't be planned or set, the app says they may be missing and offers "Try again". It doesn't retry by itself until it is reopened or something changes.
 - Names, when shown, are kept in the phone's notification storage, which Android may back up.
 - A medication screen left open keeps showing old times when the app is reopened after a change on another device; the reminders themselves are right. Leaving and reopening the screen refreshes it. This predates Phase 5.
 - The Today, Schedule and History tabs still show sample data.

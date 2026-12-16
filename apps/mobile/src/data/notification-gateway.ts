@@ -11,7 +11,12 @@ import {
 import { Linking, Platform } from 'react-native';
 
 import { logger } from '../lib/logger';
-import { parseReminderPayload, REMINDER_LIMIT, REMINDER_PREFIX } from '../domain/reminder-plan';
+import {
+  parseReminderPayload,
+  REMINDER_LIMIT,
+  REMINDER_MAX,
+  REMINDER_PREFIX,
+} from '../domain/reminder-plan';
 import type { NotificationAccess, NotificationGateway } from './reminder-reconciler';
 
 const CHANNEL_ID = 'medication-reminders';
@@ -71,6 +76,7 @@ async function prepare(): Promise<void> {
 export const notificationGateway: NotificationGateway = {
   supported,
   limit: android ? REMINDER_LIMIT.android : REMINDER_LIMIT.ios,
+  max: android ? REMINDER_MAX.android : REMINDER_MAX.ios,
   getAccess,
   async requestAccess() {
     await prepare(); // Android 13+ shows the prompt only once a channel exists.
@@ -86,12 +92,16 @@ export const notificationGateway: NotificationGateway = {
   prepare,
   async list() {
     const all = await Notifications.getAllScheduledNotificationsAsync();
-    return all.map(({ identifier, content }) => ({
-      identifier,
-      title: content.title,
-      body: content.body,
-      at: parseReminderPayload(content.data)?.at ?? null,
-    }));
+    return all.map(({ identifier, content }) => {
+      const payload = parseReminderPayload(content.data);
+      return {
+        identifier,
+        title: content.title,
+        body: content.body,
+        at: payload?.at ?? null,
+        medicationId: payload?.kind === 'dose' ? payload.medicationId : null,
+      };
+    });
   },
   async schedule({ identifier, title, body, data }) {
     await Notifications.scheduleNotificationAsync({

@@ -224,6 +224,75 @@ describe('keeping reminders in step', () => {
   });
 });
 
+describe('when reminders may be missing', () => {
+  const WARNING = 'Some reminders may be missing on this phone.';
+  beforeEach(() => {
+    mockServer.addMedication();
+    mockServer.addSchedule();
+  });
+
+  test('a reminder that can’t be set is shown, and trying again fixes it', async () => {
+    mockPhone.failOn((id) => id.endsWith('keep-going'));
+    await details();
+    expect(await screen.findByText(WARNING)).toBeTruthy();
+    expect(screen.queryByText('Reminders are on.')).toBeNull();
+    mockPhone.failOn(() => false);
+    await press('Try again');
+    await pending(FULL);
+    expect(await screen.findByText('Reminders are on.')).toBeTruthy();
+    expect(screen.queryByText(WARNING)).toBeNull();
+  });
+
+  test('schedules that can’t be read: shown, and reminders already set stay', async () => {
+    await details();
+    await pending(FULL);
+    mockServer.setReadFails(true);
+    await reopen();
+    expect(await screen.findByText(WARNING)).toBeTruthy();
+    expect(mockPhone.pending.size).toBe(FULL);
+    mockServer.setReadFails(false);
+    await press('Try again');
+    expect(await screen.findByText('Reminders are on.')).toBeTruthy();
+  });
+
+  test('a slow sync that ends after a failed read doesn’t hide it', async () => {
+    let finish = () => undefined as void;
+    const prepare = mockPhone.gateway.prepare;
+    mockPhone.gateway.prepare = () => new Promise<void>((r) => (finish = r)).then(prepare);
+    await details();
+    mockServer.setReadFails(true);
+    await act(async () => queries.invalidateQueries({ queryKey: ['schedules'] }));
+    expect(await screen.findByText(WARNING)).toBeTruthy();
+    mockPhone.gateway.prepare = prepare;
+    await act(async () => finish());
+    await pending(FULL);
+    expect(screen.getByText(WARNING)).toBeTruthy();
+  });
+
+  test('a schedule that can’t be calculated is shown', async () => {
+    mockServer.addMedication({ id: 'aaaaaaaa-0000-4000-8000-000000000002', name: 'Placebozol' });
+    mockServer.schedules.push({
+      ...mockServer.schedules[0]!,
+      id: 'schedule-2',
+      medication_id: 'aaaaaaaa-0000-4000-8000-000000000002',
+      frequency_type: 'interval_days',
+      interval_days: 0,
+    });
+    await details();
+    expect(await screen.findByText(WARNING)).toBeTruthy();
+    expect(mockPhone.pending.size).toBe(FULL);
+  });
+
+  test('being offline is not a warning', async () => {
+    await details();
+    await pending(FULL);
+    mockServer.setFault('offline');
+    await reopen();
+    expect(screen.queryByText(WARNING)).toBeNull();
+    expect(screen.getByText('Reminders are on.')).toBeTruthy();
+  });
+});
+
 describe('permission', () => {
   beforeEach(() => {
     mockServer.addMedication();

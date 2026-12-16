@@ -1,25 +1,30 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { notificationGateway } from '../../data/notification-gateway';
 import { createReminderReconciler } from '../../data/reminder-reconciler';
+import { ScheduleError } from '../../data/schedule-repository';
 import { planReminders } from '../../domain/reminder-plan';
 import { getDeviceTimezone } from '../../lib/date';
 import { logger } from '../../lib/logger';
 import { useAuthStore } from '../../stores/auth-store';
 import { activeSchedulesKey, scheduleRepository } from '../schedules/hooks';
+import { useReminderHealth } from './health';
 import { useNotificationAccess } from './hooks';
 
+/** Schedules left out of the newest plan; the phone can't make up for those. */
+let unplanned = 0;
 const reconciler = createReminderReconciler(notificationGateway, (event, r) => {
+  useReminderHealth.setState({ incomplete: event === 'reminders_incomplete' || unplanned > 0 });
   if (event === 'reminders_synced') logger.info(event, r);
   else logger.warn(event, r);
 });
 
 /**
  * Keeps this phone's reminders in step with the schedules: at launch, when the
- * app is reopened, and after any change (the schedule and medication hooks
- * mark the query below as out of date). Renders nothing.
+ * app is reopened, when the user tries again, and after any change (the
+ * schedule and medication hooks mark the query below as out of date). Renders nothing.
  */
 export function ReminderSync() {
   const client = useQueryClient();
@@ -38,15 +43,29 @@ export function ReminderSync() {
   // Moves on every reopening, so the window, device timezone and passed doses are worked out again.
   const [opened, setOpened] = useState(() => ({ now: Date.now(), device: getDeviceTimezone() }));
 
+  const refresh = useCallback(() => {
+    setOpened({ now: Date.now(), device: getDeviceTimezone() });
+    void client.invalidateQueries({ queryKey: ['notification-access'] });
+    void client.invalidateQueries({ queryKey: activeSchedulesKey(userId) });
+  }, [client, userId]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') return;
-      setOpened({ now: Date.now(), device: getDeviceTimezone() });
-      void client.invalidateQueries({ queryKey: ['notification-access'] });
-      void client.invalidateQueries({ queryKey: activeSchedulesKey(userId) });
+      if (state === 'active') refresh();
     });
-    return () => sub.remove();
-  }, [client, userId]);
+    const stop = useReminderHealth.subscribe((now, before) => {
+      if (now.attempt !== before.attempt) refresh();
+    });
+    return () => {
+      sub.remove();
+      stop();
+    };
+  }, [refresh]);
+
+  const unread =
+    !!active.error && !(active.error instanceof ScheduleError && active.error.kind === 'network');
+  useEffect(() => {
+    useReminderHealth.setState({ unread });
+  }, [unread]);
 
   const sources = active.data;
   const allowed = access.data;
@@ -66,7 +85,8 @@ export function ReminderSync() {
       showNames: showNames ?? false,
       limit: notificationGateway.limit,
     });
-    if (plan.failed > 0) logger.warn('reminder_plan_failed', { count: plan.failed });
+    unplanned = plan.failed.length;
+    if (unplanned > 0) logger.warn('reminder_plan_failed', { count: unplanned });
     void reconciler.submit({ plan, access: allowed });
   }, [status, sources, allowed, home, showNames, opened]);
 

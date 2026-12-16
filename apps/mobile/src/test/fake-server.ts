@@ -17,6 +17,8 @@ export function createFakeServer() {
   const calls: { method: string; path: string; body: Record<string, unknown> | null }[] = [];
   /** 'offline' = never arrives; 'lost-reply' = is applied but the answer is lost; 'hang' = no answer. */
   let fault: 'offline' | 'lost-reply' | 'hang' | null = null;
+  /** The server refuses to list the active schedules. */
+  let readFails = false;
 
   const json = (status: number, body: unknown, headers = {}) =>
     new Response(body === null ? null : JSON.stringify(body), {
@@ -79,12 +81,14 @@ export function createFakeServer() {
       }
     }
     if (!url.searchParams.get('medication.is_active')) return json(200, found);
+    if (readFails) return refuse('XX000');
     // Active schedules joined to their medication, as reminders read them.
     const joined = found.map((r) => ({
       ...r,
       medication: medications.find((m) => m.id === r.medication_id && m.is_active && !m.deleted_at),
     }));
-    return json(200, joined.filter((r) => r.medication));
+    const active = joined.filter((r) => r.medication);
+    return json(200, active, { 'content-range': `*/${active.length}` });
   };
 
   const client = createClient('http://test.local', 'anon', {
@@ -113,6 +117,9 @@ export function createFakeServer() {
     writes: () => calls.filter((c) => c.method !== 'GET'),
     setFault: (f: typeof fault) => {
       fault = f;
+    },
+    setReadFails: (f: boolean) => {
+      readFails = f;
     },
     addMedication: (over: Record<string, unknown> = {}) =>
       medications.push({

@@ -2,6 +2,8 @@
  * Makes the notifications pending on this phone match a plan. The phone's own
  * list is the only stored state, so an interrupted run is repaired by the next.
  */
+import type { UUID } from '@meditrack/types';
+
 import { REMINDER_PREFIX, type Reminder, type ReminderPlan } from '../domain/reminder-plan';
 
 export interface PendingReminder {
@@ -10,6 +12,8 @@ export interface PendingReminder {
   body: string | null;
   /** Intended time from our payload; null when it isn't readable. */
   at: number | null;
+  /** From our payload; null for other reminders or when it isn't readable. */
+  medicationId: UUID | null;
 }
 
 export interface NotificationAccess {
@@ -24,7 +28,10 @@ export interface NotificationAccess {
 /** The only view of the phone's notification system the rest of the app has. */
 export interface NotificationGateway {
   supported: boolean;
+  /** Most reminders to plan. */
   limit: number;
+  /** Most the phone can hold. */
+  max: number;
   getAccess(): Promise<NotificationAccess>;
   requestAccess(): Promise<NotificationAccess>;
   requestExact(): Promise<void>;
@@ -71,6 +78,8 @@ export function createReminderReconciler(
       } catch {
         // One failure must not stop the others; the next run tries it again.
         result.failed++;
+        // Noted now, as this run may be cut short. Android lists a reminder even if its alarm failed.
+        verified = false;
       }
     };
     /** A newer job replaces this one, so the rest of this run would be wasted. */
@@ -82,6 +91,16 @@ export function createReminderReconciler(
     );
     const keep = new Set(clearing ? [] : job.plan.keep);
     const pending = (await gateway.list()).filter((p) => p.identifier.startsWith(REMINDER_PREFIX));
+
+    // A schedule that can't be calculated keeps what it has, soonest first, as far as it fits.
+    if (!clearing && job.plan.failed.length > 0) {
+      const failed = new Set(job.plan.failed);
+      pending
+        .filter((p) => p.medicationId && failed.has(p.medicationId) && !keep.has(p.identifier))
+        .sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
+        .slice(0, Math.max(0, gateway.max - wanted.size))
+        .forEach((p) => keep.add(p.identifier));
+    }
 
     // Cancel first, so the platform limit is never exceeded while adding.
     for (const { identifier } of pending) {

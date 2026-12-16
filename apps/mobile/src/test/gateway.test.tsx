@@ -21,6 +21,7 @@ jest.mock('expo-notifications', () => ({
   scheduleNotificationAsync: jest.fn(),
 }));
 
+const ID = 'aaaaaaaa-0000-4000-8000-000000000001';
 const native = jest.mocked(Notifications);
 const permission = (p: object) => native.getPermissionsAsync.mockResolvedValue(p as never);
 beforeEach(() => {
@@ -72,7 +73,10 @@ test('reads back the intended time from our own data, and tolerates damaged entr
   const entry = (data: unknown) => ({ identifier: 'x', content: { title: 'T', body: 'B', data }, trigger: { seconds: 5 } });
   native.getAllScheduledNotificationsAsync.mockResolvedValue([
     entry({ v: 1, kind: 'keep-going', at: 7 }),
+    entry({ v: 1, kind: 'dose', at: 8, medicationId: ID, occurrenceId: ID }),
     entry(undefined),
   ] as never);
-  expect((await gateway.list()).map((p) => p.at)).toEqual([7, null]);
+  const list = await gateway.list();
+  expect(list.map((p) => p.at)).toEqual([7, 8, null]);
+  expect(list.map((p) => p.medicationId)).toEqual([null, ID, null]);
 });

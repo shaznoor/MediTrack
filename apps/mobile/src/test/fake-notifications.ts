@@ -6,7 +6,7 @@ import type {
 } from '../data/reminder-reconciler';
 import type { Reminder } from '../domain/reminder-plan';
 
-export function createFakeNotifications(limit = 50) {
+export function createFakeNotifications(limit = 50, max = 64) {
   const pending = new Map<string, PendingReminder & { data: unknown }>();
   /** Alarms really set; on Android this can be fewer than `pending`. */
   const alarms = new Map<string, number>();
@@ -14,11 +14,14 @@ export function createFakeNotifications(limit = 50) {
   let access: NotificationAccess = { allowed: true, fix: 'none', exact: true };
   let afterRequest: NotificationAccess = access;
   let failOn: (id: string) => boolean = () => false;
+  /** Like Android, which stores a reminder before setting its alarm: listed, but nothing will fire. */
+  let failAlarmOn: (id: string) => boolean = () => false;
   let mostPending = 0;
 
   const gateway: NotificationGateway = {
     supported: true,
     limit,
+    max,
     getAccess: async () => access,
     requestAccess: async () => {
       calls.push('requestAccess');
@@ -40,10 +43,15 @@ export function createFakeNotifications(limit = 50) {
         title: r.title,
         body: r.body,
         at: r.data.at,
+        medicationId: r.data.kind === 'dose' ? r.data.medicationId : null,
         data: r.data,
       });
-      alarms.set(r.identifier, r.data.at);
       mostPending = Math.max(mostPending, pending.size);
+      if (failAlarmOn(r.identifier)) {
+        alarms.delete(r.identifier);
+        throw new Error('native failure');
+      }
+      alarms.set(r.identifier, r.data.at);
     },
     cancel: async (id) => {
       if (failOn(id)) throw new Error('native failure');
@@ -69,6 +77,9 @@ export function createFakeNotifications(limit = 50) {
     },
     failOn: (f: typeof failOn) => {
       failOn = f;
+    },
+    failAlarmOn: (f: typeof failAlarmOn) => {
+      failAlarmOn = f;
     },
   };
 }

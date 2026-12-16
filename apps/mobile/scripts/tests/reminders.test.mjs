@@ -6,12 +6,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { createClient } from '@supabase/supabase-js';
+
 import { loadTs } from './load-ts.mjs';
 
 const P = loadTs('src/domain/reminder-plan.ts');
 const { createReminderReconciler } = loadTs('src/data/reminder-reconciler.ts');
 const { createFakeNotifications } = loadTs('src/test/fake-notifications.ts');
 const { generateOccurrences } = loadTs('src/domain/schedule.ts');
+const { createSupabaseScheduleRepository, ScheduleError } = loadTs('src/data/schedule-repository.ts');
 
 const EPOCH = '2020-01-01T00:00:00Z';
 const NOW = Date.parse('2026-01-05T06:00:00Z'); // 11:30 in Kolkata
@@ -42,8 +45,8 @@ const doses = (p) => p.reminders.filter((r) => r.data.kind === 'dose');
 const iso = (r) => new Date(r.data.at).toISOString();
 const ALLOWED = { allowed: true, fix: 'none', exact: true };
 
-function phone(limit) {
-  const fake = createFakeNotifications(limit);
+function phone(limit, max) {
+  const fake = createFakeNotifications(limit, max);
   const reports = [];
   const start = () => createReminderReconciler(fake.gateway, (event, r) => reports.push([event, r]));
   let reconciler = start();
@@ -122,7 +125,7 @@ test('plan: paused, deleted, archived and ended produce nothing', () => {
 
 test('plan: one unusable schedule does not stop the others', () => {
   const p = plan([source(1, ['nonsense']), source(2, ['20:00'])]);
-  assert.equal(p.failed, 1);
+  assert.deepEqual(p.failed, [uuid('a', 1)]);
   assert.equal(doses(p).length, 30);
 });
 
@@ -344,6 +347,102 @@ test('sync: a late reminder the system has not shown yet is not cancelled', asyn
   // Unless it is no longer wanted at all.
   await ph.sync(plan([source(1, ['11:30'], { medication: { deletedAt: EPOCH } })], { now: NOW + 10 * 60_000 }));
   assert.equal(ph.pending.size, 0);
+});
+
+test('sync: a schedule that can’t be calculated keeps the reminders it has', async () => {
+  const ph = phone(200, 400);
+  const good = plan([source(1, ['20:00']), source(2, ['21:00'])], { limit: 200 });
+  await ph.sync(good);
+  await ph.sync(plan([source(1, ['nonsense']), source(2, ['21:00'])], { limit: 200 }));
+  assert.deepEqual(ph.ids(), idsOf(good));
+  // Once it is really gone, so are they.
+  const other = plan([source(2, ['21:00'])], { limit: 200 });
+  await ph.sync(other);
+  assert.deepEqual(ph.ids(), idsOf(other));
+});
+
+test('sync: reminders kept for a failed schedule never pass what the phone can hold', async () => {
+  const ph = phone(); // iOS: 50 planned, 64 possible
+  const before = plan([source(1, ['09:00', '15:00', '21:00'])]);
+  await ph.sync(before);
+  const p = plan([source(1, ['nonsense']), source(2, ['08:00', '14:00', '20:00'])]);
+  await ph.sync(p);
+  assert.equal(ph.mostPending(), 64);
+  assert.ok(idsOf(p).every((id) => ph.pending.has(id)));
+  const kept = [...ph.pending.values()].filter((r) => r.medicationId === uuid('a', 1)).map((r) => r.at);
+  assert.deepEqual(kept.sort(), doses(before).slice(0, 14).map((r) => r.data.at), 'the soonest ones');
+});
+
+test('sync: an alarm failure is repaired even when a newer change interrupts the run', async () => {
+  const ph = phone();
+  await ph.sync(plan([source(1, ['08:00'])]));
+  const p = plan([source(1, ['08:00', '20:00'])]);
+  let newer;
+  ph.failAlarmOn(() => {
+    if (newer) return false;
+    newer = ph.sync(p);
+    return true;
+  });
+  await ph.sync(p);
+  await newer;
+  assert.deepEqual(ph.ids(), idsOf(p));
+  assert.deepEqual([...ph.alarms.keys()].sort(), idsOf(p), 'every listed reminder has a real alarm');
+});
+
+// ---- Reading the schedules ------------------------------------------------------
+
+/** A server that returns at most `max` rows per request, as Supabase does. */
+function pagedServer(total, max, { failPage, hide = 0 } = {}) {
+  const rows = Array.from({ length: total }, (_, i) => {
+    const { schedule: s, medication: m } = source(i + 1, ['20:00']);
+    const sync = { user_id: 'u', is_active: true, effective_from: EPOCH, version: 1, deleted_at: null, created_at: EPOCH, updated_at: EPOCH };
+    return {
+      ...sync, id: s.id, medication_id: m.id, frequency_type: 'daily', interval_days: null, days_of_week: null,
+      timezone_mode: 'home', timezone: 'Asia/Kolkata', start_date: '2026-01-01', end_date: null,
+      slots: s.slots.map((x) => ({ ...sync, id: x.id, schedule_id: s.id, local_time: '20:00:00', label: null, sort_order: 0 })),
+      medication: { id: m.id, name: m.name, start_date: null, end_date: null, is_active: true, deleted_at: null },
+    };
+  });
+  let requests = 0;
+  const fetch = async (input, init) => {
+    requests++;
+    if (requests === failPage) return new Response('{"message":"down"}', { status: 400 });
+    const url = new URL(String(input));
+    const after = url.searchParams.get('id')?.replace('gt.', '') ?? '';
+    const rest = rows.slice(0, total - hide).filter((r) => r.id > after);
+    const counted = new Headers(init.headers).get('prefer')?.includes('count=exact');
+    return new Response(JSON.stringify(rest.slice(0, max)), {
+      status: 200,
+      headers: { 'content-type': 'application/json', 'content-range': `0-${max - 1}/${counted ? total : '*'}` },
+    });
+  };
+  const client = createClient('http://test.local', 'anon', { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch } });
+  const errors = [];
+  const repository = createSupabaseScheduleRepository(() => client, (kind, op) => errors.push(op));
+  return { repository, errors, requests: () => requests };
+}
+
+test('listActive: reads every page, whatever the server’s limit', async () => {
+  const s = pagedServer(2500, 1000);
+  const all = await s.repository.listActive();
+  assert.equal(new Set(all.map((r) => r.schedule.id)).size, 2500);
+  assert.equal(s.requests(), 3);
+});
+
+test('listActive: one request is enough for ordinary use', async () => {
+  for (const [total, max] of [[0, 1000], [3, 1000], [1000, 1000]]) {
+    const s = pagedServer(total, max);
+    assert.equal((await s.repository.listActive()).length, total);
+    assert.equal(s.requests(), 1);
+  }
+});
+
+test('listActive: an incomplete read fails instead of returning part of the list', async () => {
+  for (const over of [{ failPage: 2 }, { hide: 100 }]) {
+    const s = pagedServer(2500, 1000, over);
+    await assert.rejects(s.repository.listActive(), ScheduleError);
+    assert.deepEqual(s.errors, ['list_active']);
+  }
 });
 
 test('reports carry counts only', async () => {
