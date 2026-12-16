@@ -14,6 +14,7 @@ export { Input, type InputProps } from './Input';
 export { LoadingIndicator } from './LoadingIndicator';
 export { Modal, type ModalProps } from './Modal';
 export { ScreenHeader, type ScreenHeaderProps } from './ScreenHeader';
+export { ScrollScreen } from './ScrollScreen';
 export { SegmentedControl } from './SegmentedControl';
 export { SelectField } from './SelectField';
 export { Skeleton } from './Skeleton';

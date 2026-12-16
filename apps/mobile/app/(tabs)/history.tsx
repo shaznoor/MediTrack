@@ -1,9 +1,9 @@
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 
-import { Avatar, Badge, Card, ScreenHeader, Text } from '../../src/components/ui';
+import { Avatar, Badge, Card, ScrollScreen, Text } from '../../src/components/ui';
 import { useTheme } from '../../src/theme/useTheme';
 
 /** SAMPLE DATA — Phase 1 UI placeholder only. Adherence math arrives in Phase 3. */
@@ -16,8 +16,7 @@ const SAMPLE_HISTORY = [
 export default function HistoryScreen() {
   const theme = useTheme();
   return (
-    <ScrollView style={{ backgroundColor: theme.colors.background }}>
-      <ScreenHeader title="History" subtitle="Past doses & adherence · sample" />
+    <ScrollScreen inTabs title="History" subtitle="Past doses & adherence · sample">
       <View style={styles.body}>
         <Card
           style={[
@@ -49,7 +48,7 @@ export default function HistoryScreen() {
           </Card>
         ))}
       </View>
-    </ScrollView>
+    </ScrollScreen>
   );
 }
 

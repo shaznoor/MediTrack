@@ -24,7 +24,7 @@ Paths are under `apps/mobile/src`.
 | F10 | Low | A medication screen left open shows old times after a change on another device. Reminders are right. Predates Phase 5 | `providers/AppProviders.tsx:29` |
 | F11 | Build blocker | `eas.json` names no environment and `.env` isn't in Git, so a cloud build made now would have no Supabase address or key | `eas.json` |
 | F12 | Low | Found on the phone (B13): tapping a reminder for a deleted medication shows its saved details, marked "Active", under "This medication no longer exists", if that medication was opened since the app started. "Medication not found" appeared only when nothing was saved. **Fixed in the code with a test that failed first; not in the installed build, so B13 needs repeating on the next one** | `features/medications/MedicationDetailScreen.tsx` |
-| F13 | Limit | Found on the phone (B15): after a restart, Android starts the app only once the phone is first unlocked. Reminders due before that are lost, and the app does not say so | Android, `expo-notifications`; wording in `features/reminders/ReminderStatus.tsx` |
+| F13 | Limit | Found on the phone (B15): after a restart, Android starts the app only once the phone is first unlocked. Reminders due before that are lost. The limit stays; on Android the app now says "After a restart, unlock your phone so reminders can start again." **Not in the installed build yet** | Android, `expo-notifications`; wording in `features/reminders/ReminderStatus.tsx` |
 
 ## 2. The 1,000-schedule limit
 
@@ -92,7 +92,7 @@ Each defect had a test that failed before its fix and passes now.
 | --- | --- |
 | `pnpm turbo typecheck lint test --force` | 14/14 tasks |
 | Medication and reminder tests | 58/58 (23 + 35) |
-| Screen, reminder and gateway tests | 53/53 in 3 suites, including two added for F12 |
+| Screen, reminder and gateway tests | 58/58 in 4 suites, including two for F12, two for the restart message and three for the screen edges |
 | Scheduling engine | Passes in the same run; unchanged since Phase 4 |
 | `pnpm test:db` (throwaway database) | 144/144 |
 | Web build | Pass |
@@ -236,7 +236,7 @@ Installed preview build `2d376b94` (0.1.0, `c982be0` plus the Expo link, build s
 | B23 | Pass | Force stop: 0 alarms and nothing arrived. After reopening, 196 were back at once, the next arrived, and the app topped up to 200 |
 | B12, B18, B24 | Not run | Need sign-out, a newer build and a night |
 
-Also seen: the plan stayed at its 200 limit with more doses available, and deleting a medication removed its reminders (200 to 151). No app crash was logged. The last line of the welcome screen sits partly behind the navigation buttons, and the Settings page scrolls under the status bar.
+Also seen: the plan stayed at its 200 limit with more doses available, and deleting a medication removed its reminders (200 to 151). No app crash was logged. The last line of the welcome screen sits partly behind the navigation buttons, and the Settings page scrolls under the status bar. Today, Schedule, History, the sign-in pages and the timezone setup page had the same fault. All are fixed in the code, through one shared layout (`components/ui/ScrollScreen.tsx`) except the welcome screen, and need a look on the next build.
 
 ## 7. iOS
 

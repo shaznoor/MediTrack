@@ -2,12 +2,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 import { emailOtpSchema, type EmailOtpInput } from '@meditrack/validation';
 
-import { Button, Card, Input, ScreenHeader, Text, useToast } from '../../src/components/ui';
+import { Button, Card, Input, ScrollScreen, Text, useToast } from '../../src/components/ui';
 import { authService, AuthServiceError } from '../../src/features/auth/auth-service';
 import { useTheme } from '../../src/theme/useTheme';
 
@@ -56,8 +56,7 @@ export default function VerifyEmailScreen() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: theme.colors.background }}>
-      <ScreenHeader title="Verify your email" subtitle="One last step" onBack={() => router.back()} />
+    <ScrollScreen title="Verify your email" subtitle="One last step" onBack={() => router.back()}>
       <View style={styles.body}>
         <Card style={styles.intro}>
           <Text variant="bodyMedium">Check your inbox</Text>
@@ -116,7 +115,7 @@ export default function VerifyEmailScreen() {
           </Text>
         </Text>
       </View>
-    </ScrollView>
+    </ScrollScreen>
   );
 }
 

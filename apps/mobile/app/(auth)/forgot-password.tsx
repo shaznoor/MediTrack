@@ -2,12 +2,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 import { forgotPasswordSchema, type ForgotPasswordInput } from '@meditrack/validation';
 
-import { Button, Card, Input, ScreenHeader, Text } from '../../src/components/ui';
+import { Button, Card, Input, ScrollScreen, Text } from '../../src/components/ui';
 import { authService, AuthServiceError } from '../../src/features/auth/auth-service';
 import { useTheme } from '../../src/theme/useTheme';
 
@@ -36,12 +36,11 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: theme.colors.background }}>
-      <ScreenHeader
-        title="Reset password"
-        subtitle="We’ll email you a reset link"
-        onBack={() => router.back()}
-      />
+    <ScrollScreen
+      title="Reset password"
+      subtitle="We’ll email you a reset link"
+      onBack={() => router.back()}
+    >
       <View style={styles.body}>
         {error ? (
           <Card style={[styles.errorCard, { borderColor: theme.colors.danger }]}>
@@ -94,7 +93,7 @@ export default function ForgotPasswordScreen() {
           </Text>
         </Text>
       </View>
-    </ScrollView>
+    </ScrollScreen>
   );
 }
 

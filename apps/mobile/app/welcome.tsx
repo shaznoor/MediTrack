@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { spacing } from '@meditrack/ui-tokens';
 
@@ -19,6 +20,7 @@ const BENEFITS = [
 
 export default function WelcomeScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const toast = useToast();
   const [guestOpen, setGuestOpen] = useState(false);
@@ -40,58 +42,65 @@ export default function WelcomeScreen() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: theme.colors.background }} contentContainerStyle={styles.content}>
-      <View style={styles.hero}>
-        <View style={[styles.logo, { backgroundColor: theme.colors.brandSoft }]}>
-          <Icon name="pill" size={40} color={theme.colors.brand} />
+    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      <ScrollView
+        testID="welcome-scroll"
+        style={{ marginTop: insets.top }}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
+      >
+        <View style={styles.hero}>
+          <View style={[styles.logo, { backgroundColor: theme.colors.brandSoft }]}>
+            <Icon name="pill" size={40} color={theme.colors.brand} />
+          </View>
+          <Text variant="display" style={styles.title}>
+            Never miss a dose{'\n'}that matters.
+          </Text>
+          <Text variant="body" color="secondary" style={styles.subtitle}>
+            MediTrack keeps your medication schedule organised, private, and on time — at home and
+            while travelling.
+          </Text>
+          {!configured ? <Badge label="Backend not configured in this build" tone="warning" /> : null}
         </View>
-        <Text variant="display" style={styles.title}>
-          Never miss a dose{'\n'}that matters.
-        </Text>
-        <Text variant="body" color="secondary" style={styles.subtitle}>
-          MediTrack keeps your medication schedule organised, private, and on time — at home and
-          while travelling.
-        </Text>
-        {!configured ? <Badge label="Backend not configured in this build" tone="warning" /> : null}
-      </View>
 
-      <View style={styles.benefits}>
-        {BENEFITS.map((b) => (
-          <Card key={b.title} style={styles.benefit}>
-            <View style={[styles.benefitIcon, { backgroundColor: theme.colors.brandSoft }]}>
-              <Icon name={b.icon} size={22} color={theme.colors.brand} />
-            </View>
-            <View style={styles.benefitText}>
-              <Text variant="bodyMedium">{b.title}</Text>
-              <Text variant="caption" color="secondary">
-                {b.text}
-              </Text>
-            </View>
-          </Card>
-        ))}
-      </View>
+        <View style={styles.benefits}>
+          {BENEFITS.map((b) => (
+            <Card key={b.title} style={styles.benefit}>
+              <View style={[styles.benefitIcon, { backgroundColor: theme.colors.brandSoft }]}>
+                <Icon name={b.icon} size={22} color={theme.colors.brand} />
+              </View>
+              <View style={styles.benefitText}>
+                <Text variant="bodyMedium">{b.title}</Text>
+                <Text variant="caption" color="secondary">
+                  {b.text}
+                </Text>
+              </View>
+            </Card>
+          ))}
+        </View>
 
-      <View style={styles.actions}>
-        <Button title="Create account" onPress={() => router.push('/(auth)/register')} />
-        <Button title="Sign in" variant="secondary" onPress={() => router.push('/(auth)/login')} />
-        <Button title="Continue as guest" variant="ghost" onPress={() => setGuestOpen(true)} />
-        <Text variant="caption" color="secondary" style={styles.disclaimer}>
-          MediTrack reminds you of schedules you enter. It does not provide medical advice.
-        </Text>
-      </View>
+        <View style={styles.actions}>
+          <Button title="Create account" onPress={() => router.push('/(auth)/register')} />
+          <Button title="Sign in" variant="secondary" onPress={() => router.push('/(auth)/login')} />
+          <Button title="Continue as guest" variant="ghost" onPress={() => setGuestOpen(true)} />
+          <Text variant="caption" color="secondary" style={styles.disclaimer}>
+            MediTrack reminds you of schedules you enter. It does not provide medical advice.
+          </Text>
+        </View>
 
-      <GuestConfirmModal
-        visible={guestOpen}
-        busy={guestBusy}
-        onCancel={() => setGuestOpen(false)}
-        onConfirm={() => void onGuest()}
-      />
-    </ScrollView>
+        <GuestConfirmModal
+          visible={guestOpen}
+          busy={guestBusy}
+          onCancel={() => setGuestOpen(false)}
+          onConfirm={() => void onGuest()}
+        />
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.xl, paddingTop: spacing['4xl'], gap: spacing.xl },
+  screen: { flex: 1 },
+  content: { padding: spacing.xl, paddingTop: spacing.sm, gap: spacing.xl },
   hero: { alignItems: 'center', gap: spacing.md },
   logo: {
     width: 80,

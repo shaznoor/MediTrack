@@ -2,12 +2,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 import { resetPasswordSchema, type ResetPasswordInput } from '@meditrack/validation';
 
-import { Button, Card, Input, ScreenHeader, Text, useToast } from '../../src/components/ui';
+import { Button, Card, Input, ScrollScreen, Text, useToast } from '../../src/components/ui';
 import { authService, AuthServiceError } from '../../src/features/auth/auth-service';
 import { useAuthStore } from '../../src/stores/auth-store';
 import { useTheme } from '../../src/theme/useTheme';
@@ -41,8 +41,7 @@ export default function ResetPasswordScreen() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: theme.colors.background }}>
-      <ScreenHeader title="Set a new password" subtitle="Choose a strong new password" />
+    <ScrollScreen title="Set a new password" subtitle="Choose a strong new password">
       <View style={styles.body}>
         {!hasSession ? (
           <Card>
@@ -106,7 +105,7 @@ export default function ResetPasswordScreen() {
           </>
         )}
       </View>
-    </ScrollView>
+    </ScrollScreen>
   );
 }
 

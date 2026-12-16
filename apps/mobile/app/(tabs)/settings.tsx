@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 import {
@@ -23,7 +23,7 @@ import {
   Input,
   LoadingIndicator,
   Modal,
-  ScreenHeader,
+  ScrollScreen,
   Skeleton,
   Text,
   useToast,
@@ -190,8 +190,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: theme.colors.background }}>
-      <ScreenHeader title="Profile & settings" subtitle="Your account and preferences" />
+    <ScrollScreen inTabs title="Profile & settings" subtitle="Your account and preferences">
       <View style={styles.body}>
         {/* ---- Profile ---- */}
         <Card style={styles.profile}>
@@ -475,7 +474,7 @@ export default function SettingsScreen() {
           <Button title="Stay signed in" variant="ghost" onPress={() => setSignOutOpen(false)} />
         </View>
       </Modal>
-    </ScrollView>
+    </ScrollScreen>
   );
 }
 

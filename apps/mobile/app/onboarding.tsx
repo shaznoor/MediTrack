@@ -1,12 +1,12 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 import { onboardingSchema } from '@meditrack/validation';
 import type { TimezoneMode } from '@meditrack/types';
 
-import { Button, Card, Input, LoadingIndicator, ScreenHeader, Text } from '../src/components/ui';
+import { Button, Card, Input, LoadingIndicator, ScrollScreen, Text } from '../src/components/ui';
 import { profileService } from '../src/features/auth/profile-service';
 import { AuthServiceError } from '../src/features/auth/auth-service';
 import { getDeviceTimezone } from '../src/lib/date';
@@ -81,8 +81,7 @@ function OnboardingForm() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: theme.colors.background }}>
-      <ScreenHeader title="Set up MediTrack" subtitle="Timezone preferences" />
+    <ScrollScreen title="Set up MediTrack" subtitle="Timezone preferences">
       <View style={styles.body}>
         {error ? (
           <Card style={[styles.errorCard, { borderColor: theme.colors.danger }]}>
@@ -142,7 +141,7 @@ function OnboardingForm() {
           onPress={() => void onSave()}
         />
       </View>
-    </ScrollView>
+    </ScrollScreen>
   );
 }
 

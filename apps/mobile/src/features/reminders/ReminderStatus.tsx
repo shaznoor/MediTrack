@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 
@@ -82,6 +82,10 @@ export function ReminderStatus() {
       <Caption>
         Your phone can still delay or hide them. Open MediTrack regularly so new ones can be set.
       </Caption>
+      {/* Android starts the app again only after the first unlock; doses due before that are missed. */}
+      {Platform.OS === 'android' ? (
+        <Caption>After a restart, unlock your phone so reminders can start again.</Caption>
+      ) : null}
     </View>
   );
 }

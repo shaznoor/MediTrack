@@ -6,7 +6,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ToastProvider } from '../components/ui';
@@ -221,6 +221,23 @@ describe('keeping reminders in step', () => {
     await act(async () => setAuth({ status: 'unauthenticated' }));
     await pending(0);
     expect(mockPhone.calls).toContain('dismissShown');
+  });
+});
+
+describe('after a restart', () => {
+  const RESTART = /After a restart, unlock your phone/;
+  afterEach(() => jest.restoreAllMocks());
+
+  test.each([
+    ['android', true],
+    ['ios', false],
+  ] as const)('%s: the need to unlock is explained: %s', async (os, shown) => {
+    jest.replaceProperty(Platform, 'OS', os);
+    mockServer.addMedication();
+    mockServer.addSchedule();
+    await details();
+    expect(await screen.findByText('Reminders are on.')).toBeTruthy();
+    expect(screen.queryByText(RESTART) !== null).toBe(shown);
   });
 });
 

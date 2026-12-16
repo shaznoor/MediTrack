@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 import type { DoseStatus } from '@meditrack/types';
 
-import { Badge, Button, Card, ScreenHeader, Text } from '../../src/components/ui';
+import { Badge, Button, Card, ScrollScreen, Text } from '../../src/components/ui';
 import { useTheme } from '../../src/theme/useTheme';
 
 /** SAMPLE DATA — Phase 1 UI placeholder only. No real doses/reminders yet. */
@@ -28,12 +28,12 @@ export default function TodayScreen() {
     setStatusById((prev) => ({ ...prev, [id]: status }));
 
   return (
-    <ScrollView style={{ backgroundColor: theme.colors.background }}>
-      <ScreenHeader
-        title="Today"
-        subtitle="Thursday, 10 December"
-        right={<Badge label="UI preview" tone="brand" />}
-      />
+    <ScrollScreen
+      inTabs
+      title="Today"
+      subtitle="Thursday, 10 December"
+      right={<Badge label="UI preview" tone="brand" />}
+    >
       <View style={styles.body}>
         <Card
           style={[
@@ -95,7 +95,7 @@ export default function TodayScreen() {
           Sample data for design review. Real schedules and reminders arrive in Phase 2.
         </Text>
       </View>
-    </ScrollView>
+    </ScrollScreen>
   );
 }
 

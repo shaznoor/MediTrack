@@ -2,12 +2,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 import { signInSchema, type SignInInput } from '@meditrack/validation';
 
-import { Badge, Button, Card, Input, ScreenHeader, Text } from '../../src/components/ui';
+import { Badge, Button, Card, Input, ScrollScreen, Text } from '../../src/components/ui';
 import { GuestConfirmModal } from '../../src/features/auth/GuestConfirmModal';
 import { authService, AuthServiceError } from '../../src/features/auth/auth-service';
 import { getDeviceTimezone } from '../../src/lib/date';
@@ -58,8 +58,7 @@ export default function LoginScreen() {
     });
 
   return (
-    <ScrollView style={{ backgroundColor: theme.colors.background }}>
-      <ScreenHeader title="Welcome back" subtitle="Sign in to MediTrack" onBack={() => router.back()} />
+    <ScrollScreen title="Welcome back" subtitle="Sign in to MediTrack" onBack={() => router.back()}>
       <View style={styles.body}>
         {!configured ? (
           <Card style={styles.configCard}>
@@ -174,7 +173,7 @@ export default function LoginScreen() {
         onCancel={() => setGuestOpen(false)}
         onConfirm={() => void onGuest()}
       />
-    </ScrollView>
+    </ScrollScreen>
   );
 }
 

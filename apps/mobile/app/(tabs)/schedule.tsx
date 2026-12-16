@@ -1,10 +1,9 @@
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 
-import { Badge, Card, ScreenHeader, Text } from '../../src/components/ui';
-import { useTheme } from '../../src/theme/useTheme';
+import { Badge, Card, ScrollScreen, Text } from '../../src/components/ui';
 
 /** SAMPLE DATA — Phase 1 UI placeholder only. */
 const AGENDA: { day: string; items: { time: string; name: string; detail: string }[] }[] = [
@@ -26,10 +25,8 @@ const AGENDA: { day: string; items: { time: string; name: string; detail: string
 ];
 
 export default function ScheduleScreen() {
-  const theme = useTheme();
   return (
-    <ScrollView style={{ backgroundColor: theme.colors.background }}>
-      <ScreenHeader title="Schedule" subtitle="Upcoming doses · sample agenda" />
+    <ScrollScreen inTabs title="Schedule" subtitle="Upcoming doses · sample agenda">
       <View style={styles.body}>
         {AGENDA.map((section) => (
           <View key={section.day} style={styles.section}>
@@ -58,7 +55,7 @@ export default function ScheduleScreen() {
           Real occurrence expansion (with home/device timezone modes) arrives in Phase 2.
         </Text>
       </View>
-    </ScrollView>
+    </ScrollScreen>
   );
 }
 
