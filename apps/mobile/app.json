@@ -61,7 +61,11 @@
       "policy": "appVersion"
     },
     "extra": {
-      "router": {}
-    }
+      "router": {},
+      "eas": {
+        "projectId": "2e7e3077-3819-459c-a7ad-3ba6ee6007b5"
+      }
+    },
+    "owner": "shaznoor"
   }
 }

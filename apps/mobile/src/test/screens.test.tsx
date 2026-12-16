@@ -166,6 +166,36 @@ describe('schedule on the medication details', () => {
   });
 });
 
+describe('medication details', () => {
+  test('a medication deleted after it was opened is "not found", not its saved details', async () => {
+    mockServer.addMedication();
+    await details();
+    await screen.findByText('No schedule yet.');
+    await screen.unmount();
+    mockServer.medications.length = 0;
+    await queries.invalidateQueries();
+    await details();
+    expect(await screen.findByText('Medication not found')).toBeTruthy();
+    expect(screen.queryByText('Active')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit medication' })).toBeNull();
+    await press('Back to medications');
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/(tabs)/medications');
+  });
+
+  test('saved details stay visible, with a warning, when they only cannot be refreshed', async () => {
+    mockServer.addMedication();
+    await details();
+    await screen.findByText('No schedule yet.');
+    await screen.unmount();
+    mockServer.setFault('offline');
+    await queries.invalidateQueries();
+    await details();
+    expect(await screen.findByText('This may be out of date')).toBeTruthy();
+    expect(button('Edit medication')).toBeTruthy();
+    expect(screen.queryByText('Medication not found')).toBeNull();
+  });
+});
+
 describe('schedule form', () => {
   test('create on chosen days with two times', async () => {
     mockServer.addMedication();

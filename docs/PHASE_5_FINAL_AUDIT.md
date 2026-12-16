@@ -23,6 +23,8 @@ Paths are under `apps/mobile/src`.
 | F9 | Low | No Android notification icon is set, so the app icon is used and may appear as a plain white shape | `app.json`, `expo-notifications` plugin |
 | F10 | Low | A medication screen left open shows old times after a change on another device. Reminders are right. Predates Phase 5 | `providers/AppProviders.tsx:29` |
 | F11 | Build blocker | `eas.json` names no environment and `.env` isn't in Git, so a cloud build made now would have no Supabase address or key | `eas.json` |
+| F12 | Low | Found on the phone (B13): tapping a reminder for a deleted medication shows its saved details, marked "Active", under "This medication no longer exists", if that medication was opened since the app started. "Medication not found" appeared only when nothing was saved. **Fixed in the code with a test that failed first; not in the installed build, so B13 needs repeating on the next one** | `features/medications/MedicationDetailScreen.tsx` |
+| F13 | Limit | Found on the phone (B15): after a restart, Android starts the app only once the phone is first unlocked. Reminders due before that are lost, and the app does not say so | Android, `expo-notifications`; wording in `features/reminders/ReminderStatus.tsx` |
 
 ## 2. The 1,000-schedule limit
 
@@ -90,7 +92,7 @@ Each defect had a test that failed before its fix and passes now.
 | --- | --- |
 | `pnpm turbo typecheck lint test --force` | 14/14 tasks |
 | Medication and reminder tests | 58/58 (23 + 35) |
-| Screen, reminder and gateway tests | 51/51 in 3 suites |
+| Screen, reminder and gateway tests | 53/53 in 3 suites, including two added for F12 |
 | Scheduling engine | Passes in the same run; unchanged since Phase 4 |
 | `pnpm test:db` (throwaway database) | 144/144 |
 | Web build | Pass |
@@ -204,6 +206,37 @@ Allow notifications and exact times first, unless a test says otherwise. Set dos
 | B24 | Leave the phone locked and unplugged overnight with a morning dose | Arrives on time. Tests battery saving on this Xiaomi phone |
 
 With the phone on USB, I can read its alarm list, channel settings and crash log for B1, B14, B17, B18 and B23. You would do the reboot and settings changes, or confirm that I may.
+
+### Android results (2026-12-16)
+
+Installed preview build `2d376b94` (0.1.0, `c982be0` plus the Expo link, build settings and two build dependencies) on a POCO C71 with Android 15, using fictional medications.
+
+| # | Result | Seen |
+| --- | --- | --- |
+| B1 | Pass | `medication-reminders` is the app's only channel, high importance, with sound and vibration |
+| B2 | Pass | MediTrack name, capsule icon and pop-up. With the ringer on, Android logged a sound and a vibration; on vibrate, a vibration only |
+| B3 | Pass | Only the channel was switched off: "Reminders are off on this phone.", a button that opens the app's page in Android settings, and the alarms went from 151 to 0. A schedule added while off set none |
+| B4 | Pass | Switched back on: "Reminders are on.", 200 alarms set within seconds, the next reminder arrived and vibrated |
+| B5 | Pass | Silent: the next reminder arrived with no sound, vibration or pop-up. The app kept the choice after a full restart |
+| B6 | Pass | Opened the right medication; one Back returned to Today |
+| B7 | Pass | Opened the right medication from the home screen |
+| B8 | Pass | Process gone, then the tap started the app on the right medication; Back went to Today |
+| B9 | Pass | Stayed on the medication; one Back returned to Today, so no second copy |
+| B10 | Pass | Two reminders for 15:56 each opened their own medication |
+| B11 | Pass | Closed and reopened from the launcher: Today |
+| B13 | **Differs (F12)** | No crash and Back works, but the deleted medication's saved details are shown with a warning. Fixed since; repeat on the next build |
+| B14 | Pass | Restarted and unlocked: 192 alarms came back by themselves about a minute later. The next reminder was 0.2 s late; MediTrack was not opened |
+| B15 | Recorded: a platform limit | Restarted and left locked: no alarms were set, and the 17:18 and 17:22 reminders did not arrive. After the first unlock at 17:22:33, 198 alarms were back within 36 s and 17:26 arrived 0.2 s late. The two missed reminders never appeared |
+| B16 | Pass | Off from 17:27:44 to about 17:35, first unlocked at 17:48:15. The reminders due while off (17:30, 17:34) and while still locked (17:38, 17:42, 17:46) never appeared. Alarms came back by themselves; 17:50 and 17:53 arrived within 0.3 s |
+| B17 | Pass | Still signed in, 198 alarms kept after `adb install -r`, next reminder arrived without opening the app |
+| B19 | Pass | Locked phone: "You have a dose scheduled for 15:50.", no name |
+| B20 | Pass | Names shown in MediTrack, sensitive notifications off in Android: the locked phone shows only "MediTrack", and trying to expand it reveals nothing |
+| B21 | Recorded: as warned | Names shown, all content allowed: "Aanonymol is scheduled…" is readable from the shade on the locked phone |
+| B22 | Pass | Open 0.07 s late, swiped away 0.4 s, after reinstall 0.2 s, locked under 0.1 s (five of five) |
+| B23 | Pass | Force stop: 0 alarms and nothing arrived. After reopening, 196 were back at once, the next arrived, and the app topped up to 200 |
+| B12, B18, B24 | Not run | Need sign-out, a newer build and a night |
+
+Also seen: the plan stayed at its 200 limit with more doses available, and deleting a medication removed its reminders (200 to 151). No app crash was logged. The last line of the welcome screen sits partly behind the navigation buttons, and the Settings page scrolls under the status bar.
 
 ## 7. iOS
 

@@ -139,5 +139,8 @@ export function useDeleteMedication() {
   });
 }
 
+export const isMedicationMissing = (e: unknown) =>
+  e instanceof MedicationError && e.kind === 'not-found';
+
 export const medicationErrorMessage = (e: unknown) =>
   e instanceof MedicationError ? e.message : 'Something went wrong. Please try again.';

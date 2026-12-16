@@ -6,9 +6,8 @@ import { View } from 'react-native';
 import type { Medication } from '@meditrack/types';
 
 import { EmptyState, ErrorState, LoadingIndicator, ScreenHeader } from '../../components/ui';
-import { MedicationError } from '../../data/medication-repository';
 import { useTheme } from '../../theme/useTheme';
-import { medicationErrorMessage } from './hooks';
+import { isMedicationMissing, medicationErrorMessage } from './hooks';
 
 /** Loading, missing and error states shared by the details and edit screens. */
 export function MedicationLoadState({
@@ -20,7 +19,7 @@ export function MedicationLoadState({
 }) {
   const theme = useTheme();
   const router = useRouter();
-  const missing = query.error instanceof MedicationError && query.error.kind === 'not-found';
+  const missing = isMedicationMissing(query.error);
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
       <ScreenHeader title={title} onBack={() => router.back()} />

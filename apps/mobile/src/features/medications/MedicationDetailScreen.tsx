@@ -12,6 +12,7 @@ import { formatDate, formatDateTime } from '../../lib/date';
 import { useTheme } from '../../theme/useTheme';
 import { ScheduleSection } from '../schedules/ScheduleSection';
 import {
+  isMedicationMissing,
   medicationErrorMessage,
   useDeleteMedication,
   useMedication,
@@ -44,7 +45,8 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
   const [refreshing, setRefreshing] = useState(false);
 
   const m = query.data;
-  if (!m) return <MedicationLoadState title="Medication" query={query} />;
+  // Once it's gone, its saved details must not look current. Other errors keep them, with a warning.
+  if (!m || isMedicationMissing(query.error)) return <MedicationLoadState title="Medication" query={query} />;
 
   const busy = setActive.isPending || remove.isPending;
   const onError = (e: Error) => {
