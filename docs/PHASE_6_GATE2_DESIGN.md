@@ -22,6 +22,17 @@ Everything else here is a design that has not been built. Labels: **[Tested]** i
 > - The lint rule for importing `expo-sqlite` comes in step 7, when the old spike goes.
 > - Opening reports a damaged file and keeps it. Rescuing waiting changes from it, and the weekly check, are part of step 6, which had not been listed.
 
+> **Step 3, 2026-12-17.** The sync rules are in `apps/mobile/src/domain/sync/` as pure code; nothing calls them yet. Tests: every case in sections 5 to 7 (`sync-rules.test.mjs`), and a simulation of one and two devices with random edits, lost requests and lost answers (`sync-simulation.test.mjs`; 400 runs each time, 40,000 once). The server and engine around the rules are models there; step 5 repeats it with the real ones. Found and settled while testing, and replacing the text below where it differs:
+>
+> - **Migration corrected (section 8 shows the new text).** A paused schedule could be created under a medication deleted on another device. `sync_medication_schedule` now refuses it. The file had not been applied anywhere. 184 database checks pass.
+> - **Confirming an upload replaces the local record only if nothing is left to send.** Otherwise a saved edit would have undone an archive still waiting behind it.
+> - **After an archive is confirmed, the schedule is re-read, also when a lost answer is settled later** (5.4). Otherwise the next schedule change met its own archive as a conflict.
+> - **An open conflict keeps its outbox entry** even if the user undoes the edit. If the user deletes their own side of two added schedules, that conflict ends.
+> - **Medication archived elsewhere, schedule edited here** (7.2): no question any more. The edit is kept, paused.
+> - **Medication deleted elsewhere while only its schedule was edited here:** the user is asked, as for an edited medication.
+> - **Choosing "theirs" for a schedule deleted and replaced here** removes the replacement.
+> - Whenever a conflict ends, a full download follows (already in 6.5).
+
 ## 1. Gate 1 decisions
 
 | # | Point | Resolution | Section |
@@ -690,11 +701,21 @@ begin
     if not found then
       raise exception 'schedule changed or no longer exists' using errcode = 'PT409';
     end if;
-  elsif exists (
-    select 1 from public.medication_schedules s
-    where s.medication_id = p_medication_id and s.deleted_at is null
-  ) then
-    raise exception 'medication already has a schedule' using errcode = 'PT409';
+  else
+    -- Phase 4 checks the medication only for active schedules. The lock makes a
+    -- simultaneous delete wait, so it can't miss a schedule added here.
+    perform 1 from public.medications m
+      where m.id = p_medication_id and m.deleted_at is null
+      for share;
+    if not found then
+      raise exception 'medication does not exist' using errcode = '23514';
+    end if;
+    if exists (
+      select 1 from public.medication_schedules s
+      where s.medication_id = p_medication_id and s.deleted_at is null
+    ) then
+      raise exception 'medication already has a schedule' using errcode = 'PT409';
+    end if;
   end if;
 
   perform set_config('meditrack.effective_from', (
