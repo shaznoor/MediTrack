@@ -16,6 +16,12 @@ Everything else here is a design that has not been built. Labels: **[Tested]** i
 
 > **Step 1, 2026-12-17.** The migration is in `supabase/migrations/20261217120000_sync.sql`, identical to section 8, and **not applied to any Supabase project**. `node supabase/tests/run-local.mjs` runs 183 checks on disposable containers: the 144 existing ones and 39 through PostgREST (`sync-api.mjs`, instead of the planned `sync_security.sql`, because some rules only show through the API). Removing eight rules one at a time made the tests fail for seven. The eighth, the stale-version check in the new save, is also enforced by a Phase 4 trigger.
 
+> **Step 2, 2026-12-17.** The local database is in `apps/mobile/src/data/local/`; the schema is identical to section 3. No screen uses it yet. 23 tests pass on this PC's SQLite (`local-database.test.mjs`, one file instead of three). The nine checks that can run anywhere also pass on the POCO C71 in Expo Go (Settings → Developer checks, development builds only), which is the first part of P1. Differences from section 4:
+>
+> - A job that waits for another job of the same database can't be detected reliably, so it isn't; the rule is written in the code instead.
+> - The lint rule for importing `expo-sqlite` comes in step 7, when the old spike goes.
+> - Opening reports a damaged file and keeps it. Rescuing waiting changes from it, and the weekly check, are part of step 6, which had not been listed.
+
 ## 1. Gate 1 decisions
 
 | # | Point | Resolution | Section |

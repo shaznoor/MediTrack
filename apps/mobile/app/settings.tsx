@@ -1,3 +1,4 @@
+import * as Crypto from 'expo-crypto';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
@@ -30,6 +31,8 @@ import {
   Text,
   useToast,
 } from '../src/components/ui';
+import { deleteExpoFile, openExpoDriver } from '../src/data/local/expo-driver';
+import { checkLocalDatabase } from '../src/data/local/self-check';
 import { runSqliteSpike } from '../src/data/sqlite-spike';
 import { authService, AuthServiceError } from '../src/features/auth/auth-service';
 import { profileService } from '../src/features/auth/profile-service';
@@ -68,6 +71,7 @@ export default function SettingsScreen() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [spikeBusy, setSpikeBusy] = useState(false);
+  const [dbCheck, setDbCheck] = useState<{ name: string; ok: boolean }[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
@@ -189,6 +193,20 @@ export default function SettingsScreen() {
       toast(`SQLite spike: ${r.message}`, r.ok ? 'success' : 'info');
     } catch {
       toast('SQLite spike failed on this device/build.', 'error');
+    } finally {
+      setSpikeBusy(false);
+    }
+  };
+
+  const runDatabaseCheck = async () => {
+    setSpikeBusy(true);
+    setDbCheck([]);
+    try {
+      setDbCheck(
+        await checkLocalDatabase(openExpoDriver, deleteExpoFile, Crypto.randomUUID(), Crypto.randomUUID()),
+      );
+    } catch (e) {
+      setDbCheck([{ name: e instanceof Error ? e.message : 'Stopped', ok: false }]);
     } finally {
       setSpikeBusy(false);
     }
@@ -361,9 +379,20 @@ export default function SettingsScreen() {
         {/* ---- Spikes & design system: development builds only ---- */}
         {__DEV__ ? (
           <>
-        <SectionHeader title="Technical spikes (Phase 1)" />
+        <SectionHeader title="Developer checks" />
         <Card style={styles.section}>
           <Button title="Run SQLite spike" variant="secondary" loading={spikeBusy} onPress={() => void runSqlite()} />
+          <Button
+            title="Check local database"
+            variant="secondary"
+            loading={spikeBusy}
+            onPress={() => void runDatabaseCheck()}
+          />
+          {dbCheck.map((c) => (
+            <Text key={c.name} variant="caption" color={c.ok ? 'secondary' : 'danger'}>
+              {c.ok ? 'Passed' : 'Failed'}: {c.name}
+            </Text>
+          ))}
         </Card>
 
         <SectionHeader title="Design system" />
