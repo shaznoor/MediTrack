@@ -103,6 +103,14 @@ One medication has at most one active schedule (partial unique index). The save 
 
 **`save_medication_schedule(…)`** saves a schedule and all its slots (1–24) or nothing. It is `SECURITY INVOKER`: RLS and column grants apply to the caller.
 
+**Sync additions (Phase 6; migration `20261217120000_sync.sql`, approved 2026-12-17, in the repository but NOT yet applied to `meditrack-dev`).** It only adds objects; details are in [PHASE_6_GATE2_DESIGN.md](PHASE_6_GATE2_DESIGN.md) §8.
+
+- `medications`: an update must raise `version` by exactly 1, and a deleted row stays deleted (`PT409`). The server sets `deleted_at`.
+- `medication_schedules`: one current schedule per medication, paused ones included, with at least one time (checked at commit).
+- `sync_medication_schedule(…)` saves a schedule, its paused state and all its slots. It accepts when a timing change was made on the phone, limited to the time between the schedule's last server change and now.
+- `pull_changes(p_since)` returns everything the caller owns that changed, deletions included, from one snapshot.
+- Both are `SECURITY INVOKER` and callable by `authenticated` only.
+
 ### 2.5 `dose_logs`
 
 One row per dose occurrence (scheduled or ad-hoc). Rows are materialized by the client `domain/` expansion (§7.3 of ARCHITECTURE) and upserted idempotently.

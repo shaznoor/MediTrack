@@ -14,6 +14,8 @@ Date: 2026-12-17. Based on commit `c848633` and [PHASE_6_DESIGN.md](PHASE_6_DESI
 
 Everything else here is a design that has not been built. Labels: **[Tested]** in those runs · **[Code]** read in the installed library or repository.
 
+> **Step 1, 2026-12-17.** The migration is in `supabase/migrations/20261217120000_sync.sql`, identical to section 8, and **not applied to any Supabase project**. `node supabase/tests/run-local.mjs` runs 183 checks on disposable containers: the 144 existing ones and 39 through PostgREST (`sync-api.mjs`, instead of the planned `sync_security.sql`, because some rules only show through the API). Removing eight rules one at a time made the tests fail for seven. The eighth, the stale-version check in the new save, is also enforced by a Phase 4 trigger.
+
 ## 1. Gate 1 decisions
 
 | # | Point | Resolution | Section |
