@@ -2,44 +2,9 @@ import type { User } from '@supabase/supabase-js';
 
 import type { UserProfile } from '@meditrack/types';
 
+import { profileFromRow, type ProfileRow } from '../../data/local/profile';
 import { getSupabaseClient } from '../../lib/supabase';
 import { AuthServiceError } from './auth-service';
-
-interface ProfileRow {
-  id: string;
-  display_name: string | null;
-  avatar_url: string | null;
-  home_timezone: string;
-  timezone_mode: 'home' | 'device';
-  locale: string;
-  show_med_name_on_notifications: boolean;
-  grace_window_minutes: number;
-  app_role: 'user' | 'admin';
-  onboarding_completed_at: string | null;
-  version: number;
-  deleted_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-function rowToProfile(row: ProfileRow): UserProfile {
-  return {
-    id: row.id,
-    displayName: row.display_name,
-    avatarUrl: row.avatar_url,
-    homeTimezone: row.home_timezone,
-    timezoneMode: row.timezone_mode,
-    locale: row.locale,
-    showMedNameOnNotifications: row.show_med_name_on_notifications,
-    graceWindowMinutes: row.grace_window_minutes,
-    appRole: row.app_role,
-    onboardingCompletedAt: row.onboarding_completed_at,
-    version: row.version,
-    deletedAt: row.deleted_at,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
 
 function requireClient() {
   const client = getSupabaseClient();
@@ -61,7 +26,7 @@ export const profileService = {
       .eq('id', userId)
       .maybeSingle<ProfileRow>();
     if (error) throw error;
-    return data ? rowToProfile(data) : null;
+    return data ? profileFromRow(data) : null;
   },
 
   async ensureProfile(user: User, homeTimezone: string): Promise<UserProfile> {
@@ -85,7 +50,7 @@ export const profileService = {
       .select('*')
       .maybeSingle<ProfileRow>();
     if (error) throw error;
-    if (data) return rowToProfile(data);
+    if (data) return profileFromRow(data);
     const retry = await this.fetchProfile(user.id);
     if (!retry) throw new Error('profile_missing');
     return retry;
@@ -126,6 +91,6 @@ export const profileService = {
     if (!data) {
       throw new AuthServiceError('conflict', 'Your profile was changed elsewhere. Pull to refresh and try again.');
     }
-    return rowToProfile(data);
+    return profileFromRow(data);
   },
 };

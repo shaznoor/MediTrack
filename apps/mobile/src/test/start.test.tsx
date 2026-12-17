@@ -9,6 +9,14 @@ import WelcomeScreen from '../../app/welcome';
 import { useAuthStore } from '../stores/auth-store';
 
 const mockRetry = jest.fn();
+/** Tells the app what the phone knows about its connection. */
+let mockNetwork: (s: { isConnected: boolean; isInternetReachable?: boolean }) => void = () => undefined;
+jest.mock('expo-network', () => ({
+  addNetworkStateListener: (f: typeof mockNetwork) => {
+    mockNetwork = f;
+    return { remove: () => (mockNetwork = () => undefined) };
+  },
+}));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('../features/auth/auth-service', () => ({ authService: {}, AuthServiceError: Error }));
 jest.mock('../lib/env', () => ({ getPublicEnv: () => ({ isSupabaseConfigured: true }) }));
@@ -45,6 +53,18 @@ test('no connection: says so, offers "Try again" and keeps trying', async () => 
   expect(mockRetry).toHaveBeenCalledTimes(2);
 });
 
+test('the connection returns: tries at once, and only then', async () => {
+  setAuth({ status: 'authenticated', profileFailed: true });
+  await show(<SplashScreen />);
+  mockNetwork({ isConnected: true }); // What it is at first says nothing.
+  mockNetwork({ isConnected: false });
+  mockNetwork({ isConnected: true, isInternetReachable: false });
+  expect(mockRetry).not.toHaveBeenCalled();
+  mockNetwork({ isConnected: true, isInternetReachable: true });
+  mockNetwork({ isConnected: true, isInternetReachable: true });
+  expect(mockRetry).toHaveBeenCalledTimes(1);
+});
+
 test('a slow start: nothing at first, the message after five seconds', async () => {
   jest.useFakeTimers();
   setAuth({ status: 'authenticated' });
@@ -59,4 +79,7 @@ test('welcome: explains a sign-out the user didn’t ask for, and only that', as
   expect(screen.queryByText('You’ve been signed out')).toBeNull();
   await act(async () => setAuth({ sessionEnded: true }));
   expect(screen.getByText('You’ve been signed out')).toBeTruthy();
+  expect(screen.queryByText('Unsynced changes are kept here')).toBeNull();
+  await act(async () => setAuth({ hasKeptChanges: true }));
+  expect(screen.getByText('Unsynced changes are kept here')).toBeTruthy();
 });

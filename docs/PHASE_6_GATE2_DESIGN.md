@@ -48,6 +48,13 @@ Everything else here is a design that has not been built. Labels: **[Tested]** i
 > - Another schedule on the server is found by the download alone, not by a separate request.
 > - The disposable server moved to `supabase/tests/local-server.mjs`, shared by the database and the sync tests.
 
+> **Step 6, 2026-12-17.** Accounts are connected (`data/account/`): each sign-in opens its own file, the profile is stored for starting offline, signing out is local to this phone with the choices of 9.3 (`features/auth/SignOutDialog.tsx`), and a damaged file is replaced with its waiting changes rescued (`data/local/rescue.ts`). `expo-network` 58.0.6 added, so far used to retry the start when a connection returns. Medicines still come from Supabase until step 7, so an offline start shows the app but not the medicines, and nothing runs the sync engine. Tests: `accounts`, `auth-restore`, `sign-out`, `start`. On the POCO C71 in Expo Go: the file opens, the dialog shows, and a start in airplane mode goes straight to Today with the stored profile. Not tried on a phone: really signing out, switching accounts, a damaged file. Notes:
+>
+> - **Rescue** reads around the damage and works out what was waiting from the records themselves. A changed schedule isn't rescued if any times in the file were unreadable, because a schedule that silently lost a time is worse than one reported as lost. Telling the user about a repair comes with the screens of step 8.
+> - A guest whose session ended keeps using the phone's data only after a first full download; until step 7 that can't have happened, so for now they see the welcome screen.
+> - A profile that arrives after signing out doesn't recreate the file.
+> - The weekly check of the whole file runs at a start, and at the next start after any sign of damage.
+
 ## 1. Gate 1 decisions
 
 | # | Point | Resolution | Section |

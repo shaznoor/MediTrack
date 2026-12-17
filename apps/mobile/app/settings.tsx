@@ -34,6 +34,7 @@ import {
 import { deleteExpoFile, openExpoDriver } from '../src/data/local/expo-driver';
 import { checkLocalDatabase } from '../src/data/local/self-check';
 import { runSqliteSpike } from '../src/data/sqlite-spike';
+import { SignOutDialog } from '../src/features/auth/SignOutDialog';
 import { authService, AuthServiceError } from '../src/features/auth/auth-service';
 import { profileService } from '../src/features/auth/profile-service';
 import { ReminderNames, ReminderStatus } from '../src/features/reminders/ReminderStatus';
@@ -66,6 +67,7 @@ export default function SettingsScreen() {
   const setPreference = useThemeStore((s) => s.setPreference);
   const user = useAuthStore((s) => s.user);
   const profile = useAuthStore((s) => s.profile);
+  const sessionEnded = useAuthStore((s) => s.sessionEnded);
   const setProfile = useAuthStore((s) => s.setProfile);
 
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -173,19 +175,6 @@ export default function SettingsScreen() {
     }
   };
 
-  const signOut = async () => {
-    setBusy('signout');
-    try {
-      await authService.signOut();
-      setSignOutOpen(false);
-      router.replace('/welcome');
-    } catch (e) {
-      handleError(e);
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const runSqlite = async () => {
     setSpikeBusy(true);
     try {
@@ -264,7 +253,7 @@ export default function SettingsScreen() {
         </Card>
 
         {/* ---- Guest upgrade / linking ---- */}
-        {isAnonymous ? (
+        {isAnonymous && !sessionEnded ? (
           <>
             <SectionHeader title="Secure your account" />
             <Card style={styles.section}>
@@ -457,17 +446,14 @@ export default function SettingsScreen() {
         </View>
       </Modal>
 
-      <Modal visible={signOutOpen} title="Sign out?" onClose={() => setSignOutOpen(false)}>
-        <View style={styles.sheetBody}>
-          <Text variant="body" color="secondary">
-            {isAnonymous
-              ? 'You’re signed in as a guest. Signing out discards this guest session — without linking an account first, this guest data can’t be recovered.'
-              : 'You’ll need your email/password or sign-in method to come back. Your synced data stays safe in your account.'}
-          </Text>
-          <Button title="Sign out" variant="danger" loading={busy === 'signout'} onPress={() => void signOut()} />
-          <Button title="Stay signed in" variant="ghost" onPress={() => setSignOutOpen(false)} />
-        </View>
-      </Modal>
+      <SignOutDialog
+        visible={signOutOpen}
+        onClose={() => setSignOutOpen(false)}
+        onLink={() => {
+          setSignOutOpen(false);
+          toast('Scroll up to “Secure your account” to link one.', 'info');
+        }}
+      />
     </ScrollScreen>
   );
 }

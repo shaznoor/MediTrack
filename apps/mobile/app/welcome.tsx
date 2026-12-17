@@ -28,6 +28,7 @@ export default function WelcomeScreen() {
   const [guestOpen, setGuestOpen] = useState(false);
   const [guestBusy, setGuestBusy] = useState(false);
   const sessionEnded = useAuthStore((s) => s.sessionEnded);
+  const hasKeptChanges = useAuthStore((s) => s.hasKeptChanges);
   const configured = getPublicEnv().isSupabaseConfigured;
 
   const onGuest = async () => {
@@ -56,6 +57,14 @@ export default function WelcomeScreen() {
             <Text variant="caption" color="secondary">
               Sign in again to see your medicines. Reminders already set on this phone will still
               arrive.
+            </Text>
+          </Notice>
+        ) : null}
+        {hasKeptChanges ? (
+          <Notice title="Unsynced changes are kept here">
+            <Text variant="caption" color="secondary">
+              Someone signed out with changes that weren’t synced yet. They stay hidden on this phone
+              and sync when that person signs in again.
             </Text>
           </Notice>
         ) : null}

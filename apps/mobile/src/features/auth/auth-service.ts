@@ -6,6 +6,7 @@ import * as WebBrowser from 'expo-web-browser';
 
 import { getSupabaseClient } from '../../lib/supabase';
 import { logger } from '../../lib/logger';
+import { readSavedSession } from '../../lib/session-storage';
 import { AUTH_REDIRECT_PATHS, mapAuthError, parseOAuthCallback, type AuthErrorKind } from './auth-utils';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -301,12 +302,17 @@ export const authService = {
     return data.user;
   },
 
+  /**
+   * This phone only, and without a connection too: then the server isn't told,
+   * and the old session there simply runs out.
+   */
   async signOut(): Promise<void> {
     const client = requireClient();
     signingOut = true;
     try {
-      const { error } = await client.auth.signOut();
-      if (error) throw error;
+      const { error } = await client.auth.signOut({ scope: 'local' });
+      // What counts is that nothing is left here. The library also reports that it couldn't tell the server.
+      if (error && (await readSavedSession())) throw error;
     } catch (e) {
       throw toAuthError(e);
     } finally {

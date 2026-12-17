@@ -4,12 +4,14 @@ import { create } from 'zustand';
 
 import type { UserProfile } from '@meditrack/types';
 
-import { completeOAuthRedirect, isUserSigningOut } from '../features/auth/auth-service';
+import { accounts, isUsableOffline, openAccount, rememberProfile } from '../data/account';
+import type { LeaveHow } from '../data/account/accounts';
+import { authService, completeOAuthRedirect, isUserSigningOut } from '../features/auth/auth-service';
 import { isEmailUnconfirmed, isRecoveryCallback, type AuthStatus } from '../features/auth/auth-utils';
 import { profileService } from '../features/auth/profile-service';
 import { getDeviceTimezone } from '../lib/date';
 import { logger } from '../lib/logger';
-import { readSavedSession, rememberSessionEnded, wasSessionEnded } from '../lib/session-storage';
+import { endedSession, readSavedSession, rememberSessionEnded } from '../lib/session-storage';
 import { getSupabaseClient } from '../lib/supabase';
 
 interface AuthState {
@@ -20,8 +22,14 @@ interface AuthState {
   profileLoaded: boolean;
   /** The profile couldn't be read, usually because there is no connection. */
   profileFailed: boolean;
-  /** Signed out by the server, not by the user: reminders already set are kept. */
+  /**
+   * The server ended the session, not the user: reminders already set are kept.
+   * A guest, who can't sign in again, goes on using the data on this phone and
+   * stays 'authenticated' with no session.
+   */
   sessionEnded: boolean;
+  /** Changes of someone who signed out are kept on this phone for them. */
+  hasKeptChanges: boolean;
   passwordRecovery: boolean;
   isAnonymous: boolean;
   emailConfirmed: boolean;
@@ -33,6 +41,8 @@ interface AuthStore extends AuthState {
   retry: () => void;
   setProfile: (p: UserProfile) => void;
   clearRecovery: () => void;
+  /** Signs out on this phone. 'waiting': there are changes to send after all, so nothing was done. */
+  signOut: (how: LeaveHow) => Promise<'left' | 'waiting'>;
 }
 
 let initialized = false;
@@ -52,10 +62,15 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   status: 'loading',
   ...SIGNED_OUT,
   sessionEnded: false,
+  hasKeptChanges: false,
 
-  setProfile: (profile) => set({ profile, profileLoaded: true, profileFailed: false }),
+  setProfile: (profile) => {
+    set({ profile, profileLoaded: true, profileFailed: false });
+    void rememberProfile(profile);
+  },
   clearRecovery: () => set({ passwordRecovery: false }),
   retry: () => undefined, // Replaced by init.
+  signOut: async () => 'left', // Replaced by init.
 
   init: async () => {
     if (initialized) return;
@@ -103,14 +118,57 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         emailConfirmed: !isEmailUnconfirmed(user),
         passwordRecovery: recovery || get().passwordRecovery,
       });
-      rememberSessionEnded(false).catch(() => logger.warn('session_note_failed'));
-      await loadProfile(user);
+      rememberSessionEnded(null).catch(() => logger.warn('session_note_failed'));
+      await Promise.all([loadProfile(user), openData(user.id)]);
+    };
+
+    /** The account's data on this phone. Its profile lets the app start without waiting for the server. */
+    const openData = async (userId: string) => {
+      const profile = await openAccount(userId);
+      if (profile && get().user?.id === userId && !get().profileLoaded) {
+        set({ profile, profileLoaded: true, profileFailed: false });
+      }
+    };
+
+    const showSignedOut = async (ended: boolean) => {
+      const hasKeptChanges = (await accounts?.hasKept().catch(() => false)) ?? false;
+      set({ ...SIGNED_OUT, status: 'unauthenticated', sessionEnded: ended, hasKeptChanges });
     };
 
     /** `ended`: by the server. Noted first, so a restart can't mistake it for the user's choice. */
     const applySignedOut = async (ended: boolean) => {
-      await rememberSessionEnded(ended).catch(() => logger.warn('session_note_failed'));
-      set({ ...SIGNED_OUT, status: 'unauthenticated', sessionEnded: ended });
+      const { user, isAnonymous } = get();
+      const guestId = ended && isAnonymous && user ? user.id : null;
+      await rememberSessionEnded(ended ? { guestId } : null).catch(() =>
+        logger.warn('session_note_failed'),
+      );
+      if (guestId && (await isUsableOffline(guestId))) {
+        set({ session: null, sessionEnded: true });
+        return;
+      }
+      // Closed, not deleted: it opens again for the same person only.
+      if (ended) await accounts?.close();
+      await showSignedOut(ended);
+    };
+
+    /** A guest whose session ended, after a restart. */
+    const restoreGuest = async (guestId: string): Promise<boolean> => {
+      const profile = await openAccount(guestId);
+      if (!profile || !(await isUsableOffline(guestId))) {
+        await accounts?.close();
+        return false;
+      }
+      set({
+        status: 'authenticated',
+        session: null,
+        user: { id: guestId, is_anonymous: true, app_metadata: {}, user_metadata: {}, aud: '', created_at: '' },
+        isAnonymous: true,
+        emailConfirmed: true,
+        profile,
+        profileLoaded: true,
+        sessionEnded: true,
+      });
+      return true;
     };
 
     /**
@@ -124,7 +182,9 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         const saved = await readSavedSession();
         if (saved) void applySession(saved);
         else if (get().status === 'loading') {
-          set({ ...SIGNED_OUT, status: 'unauthenticated', sessionEnded: await wasSessionEnded() });
+          const ended = await endedSession();
+          const guestId = ended && ended !== '1' ? ended : null;
+          if (!(guestId && (await restoreGuest(guestId)))) await showSignedOut(ended !== null);
         }
       } catch {
         // Unknown, so nothing is decided: the splash screen offers to try again.
@@ -135,6 +195,13 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       retry: () => {
         const { user } = get();
         void (user ? loadProfile(user) : restore());
+      },
+      signOut: async (how) => {
+        const signOut = () => authService.signOut();
+        const result = accounts ? await accounts.leave(how, signOut) : (await signOut(), 'left');
+        // The library says nothing if there was no session to end.
+        if (result === 'left') await applySignedOut(false);
+        return result as 'left' | 'waiting';
       },
     });
 

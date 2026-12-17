@@ -4,6 +4,7 @@ import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
 import { spacing } from '@meditrack/ui-tokens';
 
 import { Button, Icon, Text } from '../src/components/ui';
+import { onReconnect } from '../src/lib/network';
 import { useAuthStore } from '../src/stores/auth-store';
 import { useTheme } from '../src/theme/useTheme';
 
@@ -35,9 +36,11 @@ export default function SplashScreen() {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') retry();
     });
+    const stopListening = onReconnect(retry);
     return () => {
       clearInterval(timer);
       sub.remove();
+      stopListening();
     };
   }, [stuck, retry]);
 

@@ -16,6 +16,7 @@ import { resolveMedication, resolveSchedule, type Choice } from '../../domain/sy
 import { medicationFromRow, type MedicationRow } from '../medication-repository';
 import { scheduleFromRow, type ScheduleRow } from '../schedule-repository';
 import type { LocalDatabase, Writer } from './database';
+import { profileFromRow, writeProfile, type ProfileRow } from './profile';
 import {
   clearEntry,
   currentSchedule,
@@ -35,23 +36,6 @@ import {
   type Kept,
   type KeptSchedule,
 } from './store';
-
-interface ProfileRow {
-  id: UUID;
-  display_name: string | null;
-  avatar_url: string | null;
-  home_timezone: string;
-  timezone_mode: string;
-  locale: string;
-  show_med_name_on_notifications: boolean;
-  grace_window_minutes: number;
-  app_role: string;
-  onboarding_completed_at: string | null;
-  version: number;
-  deleted_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
 
 /** The answer of `pull_changes`. */
 export interface Download {
@@ -117,7 +101,7 @@ export function applyDownload(
     }
     for (const id of touched) await applySchedules(w, ctx, id, schedules.get(id) ?? []);
 
-    if (d.profile) await storeProfile(w, d.profile);
+    if (d.profile) await writeProfile(w, profileFromRow(d.profile));
     await w.run(
       `UPDATE meta SET pull_cursor = ?, initial_sync_at = coalesce(initial_sync_at, ?),
          last_full_pull_at = CASE WHEN ? THEN ? ELSE last_full_pull_at END`,
@@ -287,27 +271,6 @@ async function storeAsIs(w: Writer, ctx: Context, s: KeptSchedule): Promise<void
     );
   }
 }
-
-const storeProfile = (w: Writer, p: ProfileRow) =>
-  w.run(
-    `INSERT OR REPLACE INTO profile (owner_id, display_name, avatar_url, home_timezone, timezone_mode, locale,
-       show_med_name_on_notifications, grace_window_minutes, app_role, onboarding_completed_at, version,
-       deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    p.id,
-    p.display_name,
-    p.avatar_url,
-    p.home_timezone,
-    p.timezone_mode,
-    p.locale,
-    p.show_med_name_on_notifications ? 1 : 0,
-    p.grace_window_minutes,
-    p.app_role,
-    p.onboarding_completed_at,
-    p.version,
-    p.deleted_at,
-    p.created_at,
-    p.updated_at,
-  );
 
 const KEEP_DELETED_DAYS = 30;
 

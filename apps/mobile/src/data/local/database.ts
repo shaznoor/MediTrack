@@ -68,14 +68,18 @@ export interface LocalDatabase {
 
 const UUID_PATTERN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
-/** The id is checked because it becomes part of a file name. */
-export function databaseFileName(userId: UUID): string {
+/**
+ * The id is checked because it becomes part of a file name. `generation` counts
+ * the files an account has had: a repair starts a new one and keeps the damaged one.
+ */
+export function databaseFileName(userId: UUID, generation = 1): string {
   if (!UUID_PATTERN.test(userId)) throw new LocalDatabaseError('invalid-user');
-  return `meditrack-${userId}.db`;
+  return `meditrack-${userId}${generation > 1 ? `-${generation}` : ''}.db`;
 }
 
 /** SQLite's own words for a file it can't make sense of. */
 export const isDamage = (e: unknown) =>
+  (e instanceof LocalDatabaseError && e.kind === 'damaged') ||
   /malformed|not a database|SQLITE_CORRUPT|SQLITE_NOTADB/i.test(String((e as Error)?.message));
 
 async function transaction<T>(driver: SqlDriver, job: () => Promise<T>): Promise<T> {
@@ -149,13 +153,18 @@ export async function openLocalDatabase({
   open,
   now = () => new Date(),
   migrations = MIGRATIONS,
+  generation,
+  onDamage = () => undefined,
 }: {
   userId: UUID;
   open: OpenDriver;
   now?: () => Date;
   migrations?: readonly string[];
+  generation?: number;
+  /** A job found the file damaged. The job fails as usual. */
+  onDamage?: () => void;
 }): Promise<LocalDatabase> {
-  const fileName = databaseFileName(userId);
+  const fileName = databaseFileName(userId, generation);
   let driver: SqlDriver | null = null;
   try {
     driver = await open(fileName);
@@ -165,16 +174,18 @@ export async function openLocalDatabase({
     if (e instanceof LocalDatabaseError) throw e;
     throw new LocalDatabaseError(isDamage(e) ? 'damaged' : 'failed');
   }
-  return createQueue(driver, userId);
+  return createQueue(driver, userId, onDamage);
 }
 
-function createQueue(driver: SqlDriver, ownerId: UUID): LocalDatabase {
+function createQueue(driver: SqlDriver, ownerId: UUID, onDamage: () => void): LocalDatabase {
   let tail: Promise<unknown> = Promise.resolve();
   let closing: Promise<void> | null = null;
 
   const enqueue = <T>(job: () => Promise<T>): Promise<T> => {
     const run = tail.then(job);
-    tail = run.catch(() => undefined);
+    tail = run.catch((e: unknown) => {
+      if (isDamage(e)) onDamage();
+    });
     return run;
   };
   /** Access that ends with its job: a forgotten `await` fails instead of running later, elsewhere. */

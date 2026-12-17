@@ -35,11 +35,20 @@ export async function readSavedSession(): Promise<Session | null> {
   }
 }
 
-/** Set while the server, not the user, has ended the session. Holds nothing about the account. */
+/** Small notes that outlive the app. Never tokens, emails or anything medical. */
+export const notes = {
+  get: async (key: string) => storage().getItem(key),
+  set: async (key: string, value: string | null) =>
+    value === null ? storage().removeItem(key) : storage().setItem(key, value),
+};
+
+/**
+ * Set while the server, not the user, has ended the session. For a guest it
+ * holds the account's id, because a guest can't sign in again: this is the only
+ * way back to the data on this phone.
+ */
 const ENDED_KEY = 'meditrack.session-ended';
 
-export const wasSessionEnded = async () => (await storage().getItem(ENDED_KEY)) !== null;
-export async function rememberSessionEnded(ended: boolean): Promise<void> {
-  if (ended) await storage().setItem(ENDED_KEY, '1');
-  else await storage().removeItem(ENDED_KEY);
-}
+export const endedSession = () => notes.get(ENDED_KEY);
+export const rememberSessionEnded = (ended: { guestId: string | null } | null) =>
+  notes.set(ENDED_KEY, ended && (ended.guestId ?? '1'));

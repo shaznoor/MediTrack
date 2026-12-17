@@ -82,18 +82,20 @@ function syncPart<T>(r: SyncColumns): { base: T | null; entry: Entry<T> | null; 
   };
 }
 
-type LocalMedicationRow = Stored<Omit<MedicationRow, 'version'>> & SyncColumns;
+export type LocalMedicationRow = Stored<Omit<MedicationRow, 'version'>> & SyncColumns;
 
-const toMedication = (r: LocalMedicationRow): KeptMedication => ({
+export const toMedication = (r: LocalMedicationRow): KeptMedication => ({
   entity: 'medication',
   local: medicationFromRow({ ...r, is_active: r.is_active === 1, version: r.local_revision }),
   ...syncPart<Medication>(r),
 });
 
-type LocalScheduleRow = Stored<Omit<ScheduleRow, 'version' | 'slots' | 'days_of_week'>> &
+export type LocalScheduleRow = Stored<Omit<ScheduleRow, 'version' | 'slots' | 'days_of_week'>> &
   SyncColumns & { days_of_week: string | null };
 
-const toSchedule = (r: LocalScheduleRow, slots: Stored<SlotRow>[]): KeptSchedule => ({
+export type LocalSlotRow = Stored<SlotRow>;
+
+export const toSchedule = (r: LocalScheduleRow, slots: LocalSlotRow[]): KeptSchedule => ({
   entity: 'schedule',
   local: scheduleFromRow({
     ...r,
@@ -132,11 +134,11 @@ export async function findSchedules(
     ...values,
   );
   if (rows.length === 0) return [];
-  const slots = await db.all<Stored<SlotRow>>(
+  const slots = await db.all<LocalSlotRow>(
     `SELECT * FROM schedule_slots WHERE schedule_id IN (SELECT r.id FROM medication_schedules r WHERE ${where})`,
     ...values,
   );
-  const bySchedule = new Map<UUID, Stored<SlotRow>[]>();
+  const bySchedule = new Map<UUID, LocalSlotRow[]>();
   for (const s of slots) bySchedule.set(s.schedule_id, [...(bySchedule.get(s.schedule_id) ?? []), s]);
   return rows.map((r) => toSchedule(r, bySchedule.get(r.id) ?? []));
 }

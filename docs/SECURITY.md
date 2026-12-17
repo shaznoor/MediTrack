@@ -31,7 +31,8 @@ Status: **Phase 0, approved.** Normative security requirements for all phases. M
 - **Linking failure mode:** if the identity already belongs to a different account, Supabase rejects the link. UX must offer “sign in to that account instead” and must never silently merge two histories (a merge feature is out of scope; silently discarding either history would be a safety defect).
 - **Recovery limitation (must be communicated in-product before guests create data):** an anonymous account has no email/phone to recover with. Uninstalling the app, clearing app data, losing the device/session, or SecureStore loss ⇒ the account and its unsynced/local data are **unrecoverable**; synced server data exists but is inaccessible without the session. Copy: persistent non-blocking banner + upgrade CTA; a stronger interstitial before first medication creation for guests.
 - Anonymous users may still export and delete their account (§7) while signed in.
-- Multi-user device hygiene: when a _different_ UID signs in, the previous user's SQLite mirror, outbox, cached Query data, and scheduled notifications are wiped/reconciled before new data is shown.
+- Multi-user device hygiene (changed in Phase 6): each account has its own database file. Another account's file is never opened, read or uploaded; cached Query data is cleared and reminders are reconciled when the user changes. Signing out deletes the file if everything was sent. Otherwise the user decides: sync first, keep the changes hidden until the same account signs in again, or (guests) delete them. Signing out ends the session on this phone only and works offline; the server session then runs out by itself.
+- SecureStore also holds notes without names or medical content: that the server ended a session (with the guest's account id), which database file an account uses, and whose unsent changes are kept.
 
 ## 5. Secrets and configuration
 
