@@ -25,6 +25,7 @@ Paths are under `apps/mobile/src`.
 | F11 | Build blocker | `eas.json` names no environment and `.env` isn't in Git, so a cloud build made now would have no Supabase address or key | `eas.json` |
 | F12 | Low | Found on the phone (B13): tapping a reminder for a deleted medication shows its saved details, marked "Active", under "This medication no longer exists", if that medication was opened since the app started. "Medication not found" appeared only when nothing was saved. **Fixed in the code with a test that failed first; not in the installed build, so B13 needs repeating on the next one** | `features/medications/MedicationDetailScreen.tsx` |
 | F13 | Limit | Found on the phone (B15): after a restart, Android starts the app only once the phone is first unlocked. Reminders due before that are lost. The limit stays; on Android the app now says "After a restart, unlock your phone so reminders can start again." **Not in the installed build yet** | Android, `expo-notifications`; wording in `features/reminders/ReminderStatus.tsx` |
+| F14 | **High** | Found while planning Phase 6: starting the app offline after the sign-in token had expired was treated as signing out, which cancelled every reminder. The "offline" pass above held only for a valid token. **Fixed in code 2026-12-17** with tests. Staying signed in passed on a phone in Expo Go. Not in the installed build; reminders surviving it still need checking there | `stores/auth-store.ts`, `features/reminders/ReminderSync.tsx` |
 
 ## 2. The 1,000-schedule limit
 

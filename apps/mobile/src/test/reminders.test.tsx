@@ -222,6 +222,19 @@ describe('keeping reminders in step', () => {
     await pending(0);
     expect(mockPhone.calls).toContain('dismissShown');
   });
+
+  test('a session ended by the server leaves them alone; signing out later clears them', async () => {
+    await show();
+    await pending(FULL);
+    await act(async () =>
+      setAuth({ status: 'unauthenticated', sessionEnded: true, user: null, profile: null }),
+    );
+    await reopen();
+    expect(mockPhone.pending.size).toBe(FULL);
+    expect(mockPhone.calls).not.toContain('dismissShown');
+    await act(async () => setAuth({ sessionEnded: false }));
+    await pending(0);
+  });
 });
 
 describe('after a restart', () => {

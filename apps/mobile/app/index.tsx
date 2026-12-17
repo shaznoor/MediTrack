@@ -1,16 +1,45 @@
-import React from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 
-import { Icon, Text } from '../src/components/ui';
+import { Button, Icon, Text } from '../src/components/ui';
 import { useAuthStore } from '../src/stores/auth-store';
 import { useTheme } from '../src/theme/useTheme';
 
-/** Splash: shown while the stored session is restored; AuthGate redirects when resolved. */
+/** Longer than a normal start; after this, waiting in silence looks broken. */
+const SLOW_MS = 5_000;
+const RETRY_MS = 10_000;
+
+/**
+ * Splash: shown while the saved session is restored and the profile is read;
+ * AuthGate redirects when resolved. Without a connection it says so and keeps trying.
+ */
 export default function SplashScreen() {
   const theme = useTheme();
-  const status = useAuthStore((s) => s.status);
+  const starting = useAuthStore(
+    (s) => s.status === 'loading' || (s.status === 'authenticated' && !s.profileLoaded),
+  );
+  const failed = useAuthStore((s) => s.profileFailed);
+  const retry = useAuthStore((s) => s.retry);
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const stuck = starting && (failed || slow);
+  useEffect(() => {
+    if (!stuck) return undefined;
+    const timer = setInterval(retry, RETRY_MS);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') retry();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [stuck, retry]);
 
   return (
     <View
@@ -29,8 +58,18 @@ export default function SplashScreen() {
       <Text variant="body" color="secondary" style={styles.tagline}>
         Your medication reminders, gently on time.
       </Text>
-      {status === 'loading' ? (
-        <ActivityIndicator color={theme.colors.brand} style={styles.spinner} />
+      {starting ? <ActivityIndicator color={theme.colors.brand} style={styles.spinner} /> : null}
+      {stuck ? (
+        <View style={styles.offline} accessibilityLiveRegion="polite">
+          <Text variant="bodyStrong" style={styles.tagline}>
+            Can’t connect right now
+          </Text>
+          <Text variant="body" color="secondary" style={styles.tagline}>
+            Your medicines will open once you’re online. Reminders already set on this phone will
+            still arrive.
+          </Text>
+          <Button title="Try again" variant="secondary" onPress={retry} />
+        </View>
       ) : null}
     </View>
   );
@@ -49,4 +88,5 @@ const styles = StyleSheet.create({
   name: { marginBottom: spacing.sm },
   tagline: { textAlign: 'center' },
   spinner: { marginTop: spacing.xl },
+  offline: { marginTop: spacing.xl, gap: spacing.md, alignSelf: 'stretch' },
 });

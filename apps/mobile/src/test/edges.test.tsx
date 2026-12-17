@@ -12,6 +12,10 @@ import { ScrollScreen, Text } from '../components/ui';
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('../features/auth/auth-service', () => ({ authService: {}, AuthServiceError: Error }));
 jest.mock('../lib/env', () => ({ getPublicEnv: () => ({ isSupabaseConfigured: true }) }));
+jest.mock('../stores/auth-store', () => {
+  const state = { sessionEnded: false };
+  return { useAuthStore: (pick: (s: typeof state) => unknown) => pick(state) };
+});
 
 const TOP = 36;
 const BOTTOM = 48;

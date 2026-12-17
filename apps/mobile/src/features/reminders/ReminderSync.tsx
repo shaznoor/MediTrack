@@ -29,6 +29,7 @@ const reconciler = createReminderReconciler(notificationGateway, (event, r) => {
 export function ReminderSync() {
   const client = useQueryClient();
   const status = useAuthStore((s) => s.status);
+  const sessionEnded = useAuthStore((s) => s.sessionEnded);
   const userId = useAuthStore((s) => s.user?.id);
   const home = useAuthStore((s) => s.profile?.homeTimezone);
   const showNames = useAuthStore((s) => s.profile?.showMedNameOnNotifications);
@@ -71,10 +72,11 @@ export function ReminderSync() {
   const allowed = access.data;
   useEffect(() => {
     if (!notificationGateway.supported) return;
-    // Only a real sign-out clears. While loading, or when schedules can't be
-    // read (offline), reminders already set on the phone are left alone.
+    // Only the user's own sign-out clears. While loading, when schedules can't be
+    // read (offline), or when the server ended the session, reminders already
+    // set on the phone are left alone.
     if (status === 'unauthenticated') {
-      void reconciler.submit('clear');
+      if (!sessionEnded) void reconciler.submit('clear');
       return;
     }
     if (status !== 'authenticated' || !sources || !allowed || !home) return;
@@ -88,7 +90,7 @@ export function ReminderSync() {
     unplanned = plan.failed.length;
     if (unplanned > 0) logger.warn('reminder_plan_failed', { count: unplanned });
     void reconciler.submit({ plan, access: allowed });
-  }, [status, sources, allowed, home, showNames, opened]);
+  }, [status, sessionEnded, sources, allowed, home, showNames, opened]);
 
   return null;
 }

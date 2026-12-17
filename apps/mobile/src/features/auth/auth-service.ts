@@ -106,6 +106,10 @@ export async function appleNativeAvailable(): Promise<boolean> {
   }
 }
 
+/** True while the user's own sign-out runs. Any other sign-out came from the server. */
+let signingOut = false;
+export const isUserSigningOut = () => signingOut;
+
 export const authService = {
   async signUpEmail(input: {
     email: string;
@@ -299,11 +303,14 @@ export const authService = {
 
   async signOut(): Promise<void> {
     const client = requireClient();
+    signingOut = true;
     try {
       const { error } = await client.auth.signOut();
       if (error) throw error;
     } catch (e) {
       throw toAuthError(e);
+    } finally {
+      signingOut = false;
     }
   },
 };

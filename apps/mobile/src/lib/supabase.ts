@@ -1,9 +1,9 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
 import { getPublicEnv } from './env';
 import { logger } from './logger';
+import { sessionKey, sessionStorage } from './session-storage';
 
 /**
  * Supabase client factory (Phase 1: configuration only — no auth/data calls
@@ -12,15 +12,6 @@ import { logger } from './logger';
  * because Postgres RLS enforces owner isolation. The service-role key must
  * never be imported here.
  */
-const secureStoreAdapter = {
-  getItem: (key: string) => SecureStore.getItemAsync(key),
-  setItem: (key: string, value: string) =>
-    SecureStore.setItemAsync(key, value, {
-      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
-    }),
-  removeItem: (key: string) => SecureStore.deleteItemAsync(key),
-};
-
 let client: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient | null {
@@ -32,7 +23,8 @@ export function getSupabaseClient(): SupabaseClient | null {
   }
   client = createClient(env.supabaseUrl, env.supabaseAnonKey, {
     auth: {
-      storage: Platform.OS === 'web' ? undefined : secureStoreAdapter,
+      storage: Platform.OS === 'web' ? undefined : sessionStorage,
+      storageKey: sessionKey(env.supabaseUrl),
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,

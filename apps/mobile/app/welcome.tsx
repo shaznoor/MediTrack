@@ -10,6 +10,8 @@ import { GuestConfirmModal } from '../src/features/auth/GuestConfirmModal';
 import { authService, AuthServiceError } from '../src/features/auth/auth-service';
 import { getDeviceTimezone } from '../src/lib/date';
 import { getPublicEnv } from '../src/lib/env';
+import { Notice } from '../src/features/medications/Notice';
+import { useAuthStore } from '../src/stores/auth-store';
 import { useTheme } from '../src/theme/useTheme';
 
 const BENEFITS = [
@@ -25,6 +27,7 @@ export default function WelcomeScreen() {
   const toast = useToast();
   const [guestOpen, setGuestOpen] = useState(false);
   const [guestBusy, setGuestBusy] = useState(false);
+  const sessionEnded = useAuthStore((s) => s.sessionEnded);
   const configured = getPublicEnv().isSupabaseConfigured;
 
   const onGuest = async () => {
@@ -48,6 +51,14 @@ export default function WelcomeScreen() {
         style={{ marginTop: insets.top }}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
       >
+        {sessionEnded ? (
+          <Notice title="You’ve been signed out">
+            <Text variant="caption" color="secondary">
+              Sign in again to see your medicines. Reminders already set on this phone will still
+              arrive.
+            </Text>
+          </Notice>
+        ) : null}
         <View style={styles.hero}>
           <View style={[styles.logo, { backgroundColor: theme.colors.brandSoft }]}>
             <Icon name="pill" size={40} color={theme.colors.brandText} />
