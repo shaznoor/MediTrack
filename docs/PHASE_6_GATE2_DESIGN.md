@@ -40,6 +40,14 @@ Everything else here is a design that has not been built. Labels: **[Tested]** i
 > - Deleting a medication that has an open question drops that question. If the server's copy had changed, the user is asked again, as "deleted here, edited there".
 > - A newer server version with the same content doesn't invalidate a form that is open.
 
+> **Step 5, 2026-12-17.** The sync engine (`data/sync/engine.ts`), the server connection for one account (`data/sync/gateway.ts`) and the outbox operations (`data/local/outbox.ts`) are built; nothing in the app starts them yet. Tested with real requests against disposable Postgres and PostgREST, on this PC's SQLite: 31 end-to-end cases and random use of one and two phones with lost requests, lost answers, crashes and edits during uploads (`pnpm --filter @meditrack/mobile test:sync`, needs Docker; 40 runs each by default, 280 once, then 150 after the last change). Not tested on a phone. Notes:
+>
+> - **Keeping mine after the other device removed a time** (7.2): that time gets a new ID, because a deleted slot is final on the server. Before this fix it was refused for ever. Its occurrence IDs change with it.
+> - A change that the server keeps refusing without a clear reason is marked `failed` after 8 tries, so the user sees it. Offline time and sign-in trouble don't count as tries.
+> - The connection checks that the token belongs to the account before any request, on top of 6.7.
+> - Another schedule on the server is found by the download alone, not by a separate request.
+> - The disposable server moved to `supabase/tests/local-server.mjs`, shared by the database and the sync tests.
+
 ## 1. Gate 1 decisions
 
 | # | Point | Resolution | Section |

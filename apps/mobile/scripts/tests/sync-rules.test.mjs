@@ -359,6 +359,14 @@ describe('decisions', () => {
     assert.deepEqual(resolveSchedule('mine', { local: a, base: sch() }, b, null, null, T2, newId).schedules, [{ local: a, base: b }]);
   });
 
+  test('mine still has a time that was removed there: it gets a new id, the others keep theirs', () => {
+    const b = sch({ version: 3, slots: [slot(1, '08:00'), slot(2, '20:00', { deletedAt: T1 })] });
+    const [{ local }] = resolveSchedule('mine', { local: sch({ endDate: '2026-03-01' }), base: sch() }, b, null, null, T2, newId).schedules;
+    assert.deepEqual(local.slots.map((x) => x.localTime), ['08:00', '20:00']);
+    assert.equal(local.slots[0].id, uuid('c', 1));
+    assert.notEqual(local.slots[1].id, uuid('c', 2));
+  });
+
   test('deleted and replaced here, edited there', () => {
     const removed = { local: sch({ deletedAt: T1 }), base: sch() };
     const b = sch({ version: 3, endDate: '2026-03-01' });

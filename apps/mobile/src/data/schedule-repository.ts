@@ -64,7 +64,7 @@ export interface ScheduleRepository {
 }
 
 const SYNC = 'version, deleted_at, created_at, updated_at';
-const COLUMNS =
+export const SCHEDULE_COLUMNS =
   'id, medication_id, user_id, frequency_type, interval_days, days_of_week, timezone_mode, timezone, start_date, end_date, is_active, effective_from, ' +
   `${SYNC}, slots:schedule_slots(id, schedule_id, user_id, local_time, label, sort_order, is_active, effective_from, ${SYNC})`;
 
@@ -163,7 +163,7 @@ export function createSupabaseScheduleRepository(
   const find = async (medicationId: UUID): Promise<ScheduleWithSlots | null> => {
     const { data, error, status } = await client()
       .from('medication_schedules')
-      .select(COLUMNS)
+      .select(SCHEDULE_COLUMNS)
       .eq('medication_id', medicationId)
       .is('deleted_at', null)
       .is('slots.deleted_at', null)
@@ -200,7 +200,7 @@ export function createSupabaseScheduleRepository(
         const query = client()
           .from('medication_schedules')
           .select(
-            `${COLUMNS}, medication:medications!inner(id, name, start_date, end_date, is_active, deleted_at)`,
+            `${SCHEDULE_COLUMNS}, medication:medications!inner(id, name, start_date, end_date, is_active, deleted_at)`,
             rows.length === 0 ? { count: 'exact' } : {},
           )
           .eq('is_active', true)
@@ -257,7 +257,7 @@ export function createSupabaseScheduleRepository(
         .eq('version', schedule.version)
         .is('deleted_at', null)
         .is('slots.deleted_at', null)
-        .select(COLUMNS)
+        .select(SCHEDULE_COLUMNS)
         .maybeSingle<ScheduleRow>();
       if (data) return scheduleFromRow(data);
       if (error && !isConflict(error.code)) return fail(active ? 'resume' : 'pause', error, status);

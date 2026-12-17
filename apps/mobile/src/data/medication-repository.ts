@@ -59,7 +59,7 @@ export interface MedicationRepository {
   remove(id: UUID, expectedVersion: number): Promise<void>;
 }
 
-const COLUMNS =
+export const MEDICATION_COLUMNS =
   'id, user_id, name, generic_name, dosage_amount, dosage_unit, form, route, instructions, color, icon, notes, start_date, end_date, is_active, version, deleted_at, created_at, updated_at';
 
 /** A row as the API returns it. */
@@ -107,7 +107,7 @@ export const medicationFromRow = (r: MedicationRow): Medication => ({
   updatedAt: r.updated_at,
 });
 
-const toColumns = (i: MedicationInput) => ({
+export const toMedicationColumns = (i: MedicationInput) => ({
   name: i.name,
   generic_name: i.genericName,
   dosage_amount: i.dosageAmount,
@@ -155,7 +155,7 @@ export function createSupabaseMedicationRepository(
 
   const find = async (id: UUID): Promise<Medication | null> => {
     const { data, error, status } = await table()
-      .select(COLUMNS)
+      .select(MEDICATION_COLUMNS)
       .eq('id', id)
       .is('deleted_at', null)
       .maybeSingle<MedicationRow>();
@@ -180,7 +180,7 @@ export function createSupabaseMedicationRepository(
       .eq('id', id)
       .eq('version', expectedVersion)
       .is('deleted_at', null)
-      .select(COLUMNS)
+      .select(MEDICATION_COLUMNS)
       .maybeSingle<MedicationRow>();
     if (error) return fail(op, error, status);
     if (data) return medicationFromRow(data);
@@ -191,12 +191,12 @@ export function createSupabaseMedicationRepository(
   };
 
   const update: MedicationRepository['update'] = (id, version, input) =>
-    write('update', id, version, toColumns(input), (m) => matches(m, input));
+    write('update', id, version, toMedicationColumns(input), (m) => matches(m, input));
 
   return {
     async list() {
       const { data, error, status } = await table()
-        .select(COLUMNS)
+        .select(MEDICATION_COLUMNS)
         .is('deleted_at', null)
         .order('name')
         .returns<MedicationRow[]>();
@@ -210,8 +210,8 @@ export function createSupabaseMedicationRepository(
     },
     async create(id, input) {
       const { data, error, status } = await table()
-        .insert({ id, ...toColumns(input) })
-        .select(COLUMNS)
+        .insert({ id, ...toMedicationColumns(input) })
+        .select(MEDICATION_COLUMNS)
         .single<MedicationRow>();
       if (error?.code === '23505') {
         // An earlier attempt did reach the server. Only a row still at version 1

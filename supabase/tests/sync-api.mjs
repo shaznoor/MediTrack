@@ -3,7 +3,7 @@
  * through PostgREST, with signed tokens. Run by run-local.mjs against its
  * disposable database. Fictional data only.
  */
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const { createClient } = createRequire(new URL('../../apps/mobile/package.json', import.meta.url))(
@@ -11,7 +11,6 @@ const { createClient } = createRequire(new URL('../../apps/mobile/package.json',
 );
 
 const HOUR = 3_600_000;
-const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const iso = (offset) => new Date(Date.now() + offset).toISOString();
 const near = (a, b, ms = 3000) => Math.abs(Date.parse(a) - Date.parse(b)) <= ms;
 const slot = (id, time, from) => ({
@@ -22,26 +21,21 @@ const slot = (id, time, from) => ({
 });
 
 /**
- * @param {{url: string, secret: string, sql: (s: string) => string, sqlAsync: (s: string) => Promise<void>}} env
+ * @param {{url: string, token: (userId: string) => string, sql: (s: string) => string, sqlAsync: (s: string) => Promise<void>}} env
  * @returns {Promise<string[]>} the checks that passed; throws at the first that doesn't
  */
-export async function runSyncApiTests({ url, secret, sql, sqlAsync }) {
+export async function runSyncApiTests({ url, token, sql, sqlAsync }) {
   const passes = [];
   const ok = (label, condition, got) => {
     if (!condition) throw new Error(`FAIL ${label}: ${JSON.stringify(got)}`);
     passes.push(`PASS ${label}`);
-  };
-  const jwt = (sub) => {
-    const exp = Math.floor(Date.now() / 1000) + 3600;
-    const head = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, role: 'authenticated', exp })}`;
-    return `${head}.${createHmac('sha256', secret).update(head).digest('base64url')}`;
   };
   /** `who` null = signed out. */
   const call = async (who, method, path, body) => {
     const res = await fetch(url + path, {
       method,
       headers: {
-        ...(who ? { Authorization: `Bearer ${jwt(who)}` } : {}),
+        ...(who ? { Authorization: `Bearer ${token(who)}` } : {}),
         'content-type': 'application/json',
         Prefer: 'return=representation',
       },
@@ -268,10 +262,10 @@ export async function runSyncApiTests({ url, secret, sql, sqlAsync }) {
   ok('signed out can’t save', r.status === 401, r);
   const client = createClient(url, 'k', {
     global: {
-      headers: { Authorization: `Bearer ${jwt(A)}` },
+      headers: { Authorization: `Bearer ${token(A)}` },
       fetch: (u, init) => fetch(String(u).replace('/rest/v1', ''), init),
     },
-    accessToken: async () => jwt(B),
+    accessToken: async () => token(B),
   });
   r = await client.rpc('pull_changes');
   ok('a request keeps its own token after an account switch', r.data?.user_id === A, r);

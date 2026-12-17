@@ -41,6 +41,23 @@ function copySchedule(
 }
 
 /**
+ * Mine, against the server's newer copy. A time removed there can't come back
+ * under its old id, so if mine still has it, it becomes a new one.
+ */
+function keepMine(
+  mine: ScheduleWithSlots,
+  server: ScheduleWithSlots,
+  newId: () => UUID,
+): ScheduleWithSlots {
+  const finished = new Set(server.slots.filter((x) => x.deletedAt).map((x) => x.id));
+  if (!currentSlots(mine).some((x) => finished.has(x.id))) return mine;
+  return {
+    ...mine,
+    slots: mine.slots.map((x) => (finished.has(x.id) && !x.deletedAt ? { ...x, id: newId() } : x)),
+  };
+}
+
+/**
  * `schedule` is the medication's current schedule here, or the one deleted with it, if any.
  */
 export function resolveMedication(
@@ -100,7 +117,9 @@ export function resolveSchedule(
   // Theirs comes back, so what replaced ours goes. It was never sent: deletions go first.
   if (choice === 'theirs' && local.deletedAt && added) out.forget.push(added.id);
   if (server && !server.deletedAt) {
-    out.schedules.push(choice === 'mine' ? { local, base: server } : taken(server));
+    out.schedules.push(
+      choice === 'mine' ? { local: keepMine(local, server, newId), base: server } : taken(server),
+    );
     return out;
   }
 

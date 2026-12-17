@@ -293,8 +293,15 @@ export async function save(db: Writer, ctx: Context, r: Kept): Promise<boolean> 
     return true;
   }
   r.entry ??= { state: 'pending', sent: null, everSent: false };
-  const old = await db.get<{ op_id: string; created_at: string; sent_step: string; sent_at: string }>(
-    'SELECT op_id, created_at, sent_step, sent_at FROM outbox WHERE entity_type = ? AND entity_id = ?',
+  const old = await db.get<{
+    op_id: string;
+    created_at: string;
+    sent_step: string;
+    sent_at: string;
+    attempts: number;
+    next_attempt_at: string | null;
+  }>(
+    'SELECT op_id, created_at, sent_step, sent_at, attempts, next_attempt_at FROM outbox WHERE entity_type = ? AND entity_id = ?',
     r.entity,
     r.local.id,
   );
@@ -317,8 +324,8 @@ export async function save(db: Writer, ctx: Context, r: Kept): Promise<boolean> 
     sent_payload: sent && old ? JSON.stringify(sent.record) : null,
     sent_at: sent && old ? old.sent_at : null,
     ever_sent: flag(r.entry.everSent),
-    attempts: 0,
-    next_attempt_at: null,
+    attempts: old?.attempts ?? 0,
+    next_attempt_at: old?.next_attempt_at ?? null,
     last_error: null,
     created_at: old?.created_at ?? ctx.at,
     updated_at: ctx.at,
@@ -336,7 +343,13 @@ export async function change<R extends Kept>(
   r.local = { ...r.local, ...local, updatedAt: ctx.at };
   r.revision++;
   if (r.entry?.state === 'failed') r.entry.state = 'pending';
-  return save(db, ctx, r);
+  const left = await save(db, ctx, r);
+  await db.run(
+    'UPDATE outbox SET attempts = 0, next_attempt_at = NULL WHERE entity_type = ? AND entity_id = ?',
+    r.entity,
+    r.local.id,
+  );
+  return left;
 }
 
 /** Takes the server's copy. The number screens check moves only if something they show has changed. */
@@ -370,7 +383,10 @@ export async function follow<T extends Medication | ScheduleWithSlots>(
   const kept = r as Kept & Tracked<T>;
   switch (verdict.is) {
     case 'unchanged':
-      if (r.entry) r.entry.sent = null;
+      if (r.entry) {
+        r.entry.sent = null;
+        if (r.entry.state === 'in_flight') r.entry.state = 'pending';
+      }
       await save(db, ctx, r);
       return;
     case 'confirmed':
