@@ -14,6 +14,7 @@ import {
   Skeleton,
   Text,
 } from '../../components/ui';
+import { syncNow } from '../../data/repositories';
 import {
   FORM_LABELS,
   formatStrength,
@@ -105,7 +106,9 @@ export function MedicationListScreen() {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void query.refetch().finally(() => setRefreshing(false));
+              void syncNow()
+                .then(() => query.refetch())
+                .finally(() => setRefreshing(false));
             }}
           />
         }

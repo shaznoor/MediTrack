@@ -33,7 +33,6 @@ import {
 } from '../src/components/ui';
 import { deleteExpoFile, openExpoDriver } from '../src/data/local/expo-driver';
 import { checkLocalDatabase } from '../src/data/local/self-check';
-import { runSqliteSpike } from '../src/data/sqlite-spike';
 import { SignOutDialog } from '../src/features/auth/SignOutDialog';
 import { authService, AuthServiceError } from '../src/features/auth/auth-service';
 import { profileService } from '../src/features/auth/profile-service';
@@ -72,7 +71,7 @@ export default function SettingsScreen() {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  const [spikeBusy, setSpikeBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [dbCheck, setDbCheck] = useState<{ name: string; ok: boolean }[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
@@ -175,20 +174,8 @@ export default function SettingsScreen() {
     }
   };
 
-  const runSqlite = async () => {
-    setSpikeBusy(true);
-    try {
-      const r = await runSqliteSpike();
-      toast(`SQLite spike: ${r.message}`, r.ok ? 'success' : 'info');
-    } catch {
-      toast('SQLite spike failed on this device/build.', 'error');
-    } finally {
-      setSpikeBusy(false);
-    }
-  };
-
   const runDatabaseCheck = async () => {
-    setSpikeBusy(true);
+    setChecking(true);
     setDbCheck([]);
     try {
       setDbCheck(
@@ -197,7 +184,7 @@ export default function SettingsScreen() {
     } catch (e) {
       setDbCheck([{ name: e instanceof Error ? e.message : 'Stopped', ok: false }]);
     } finally {
-      setSpikeBusy(false);
+      setChecking(false);
     }
   };
 
@@ -370,11 +357,10 @@ export default function SettingsScreen() {
           <>
         <SectionHeader title="Developer checks" />
         <Card style={styles.section}>
-          <Button title="Run SQLite spike" variant="secondary" loading={spikeBusy} onPress={() => void runSqlite()} />
           <Button
             title="Check local database"
             variant="secondary"
-            loading={spikeBusy}
+            loading={checking}
             onPress={() => void runDatabaseCheck()}
           />
           {dbCheck.map((c) => (

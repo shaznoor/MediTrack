@@ -14,9 +14,10 @@ import { readProfile, writeProfile } from '../local/profile';
 import { createLocalRepositories, type LocalRepositories } from '../local/repositories';
 import { createSyncEngine, type Connection, type SyncEngine } from '../sync/engine';
 import { createServerGateway } from '../sync/gateway';
+import { useSyncState } from '../sync/state';
 import { createAccounts } from './accounts';
 
-/** What works on the open account. The engine runs only when asked; nothing asks yet (Phase 6, step 7). */
+/** What works on the open account. */
 export interface OpenData extends LocalRepositories {
   userId: UUID;
   engine: SyncEngine;
@@ -62,6 +63,8 @@ export const accounts =
             newId: Crypto.randomUUID,
             connect: (renew) => connect(signal, renew),
             report: (event, details) => logger.warn(event, details),
+            onStatus: (status) => useSyncState.setState({ status }),
+            onChanged: () => useSyncState.setState((s) => ({ changes: s.changes + 1 })),
           });
           data = {
             userId,
@@ -69,23 +72,31 @@ export const accounts =
             ...createLocalRepositories({
               db,
               newId: Crypto.randomUUID,
+              onSaved: () => void engine.request(),
               onError: (kind, op) => logger.warn('local_db_error', { kind, op }),
             }),
           };
           return {
             async stop() {
               data = null;
+              useSyncState.setState({ status: null });
               await engine.stop();
             },
           };
         },
       });
 
-/** Opens the account's data and returns the profile stored in it. Never fails: the app also works without. */
+/**
+ * Opens the account's data, starts a sync and returns the stored profile. Also
+ * called when a new token arrives, which may be what a sync was waiting for.
+ * Never fails: the caller goes on without.
+ */
 export async function openAccount(userId: UUID): Promise<UserProfile | null> {
   if (!accounts) return null;
   try {
-    return await readProfile((await accounts.open(userId)).db);
+    const { db } = await accounts.open(userId);
+    void openData()?.engine.request({ now: true });
+    return await readProfile(db);
   } catch (e) {
     logger.warn('local_db_unavailable', { kind: e instanceof LocalDatabaseError ? e.kind : 'unknown' });
     return null;

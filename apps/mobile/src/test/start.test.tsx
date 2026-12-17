@@ -53,16 +53,18 @@ test('no connection: says so, offers "Try again" and keeps trying', async () => 
   expect(mockRetry).toHaveBeenCalledTimes(2);
 });
 
-test('the connection returns: tries at once, and only then', async () => {
+test('the connection returns: tries at once, also when the app was started offline', async () => {
   setAuth({ status: 'authenticated', profileFailed: true });
   await show(<SplashScreen />);
-  mockNetwork({ isConnected: true }); // What it is at first says nothing.
-  mockNetwork({ isConnected: false });
-  mockNetwork({ isConnected: true, isInternetReachable: false });
-  expect(mockRetry).not.toHaveBeenCalled();
-  mockNetwork({ isConnected: true, isInternetReachable: true });
+  // Started offline: the first thing the phone reports is the connection coming back.
   mockNetwork({ isConnected: true, isInternetReachable: true });
   expect(mockRetry).toHaveBeenCalledTimes(1);
+  mockNetwork({ isConnected: true, isInternetReachable: true }); // Nothing new.
+  mockNetwork({ isConnected: false });
+  mockNetwork({ isConnected: true, isInternetReachable: false }); // Connected, but to nothing.
+  expect(mockRetry).toHaveBeenCalledTimes(1);
+  mockNetwork({ isConnected: true, isInternetReachable: true });
+  expect(mockRetry).toHaveBeenCalledTimes(2);
 });
 
 test('a slow start: nothing at first, the message after five seconds', async () => {

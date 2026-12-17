@@ -18,6 +18,8 @@ import { createFakeServer, MED_ID, type FakeServer } from './fake-server';
 let mockServer: FakeServer;
 const mockRouter = { back: jest.fn(), push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() };
 
+// As in the web preview: straight to the server. With the phone's own data: offline.test.tsx.
+jest.mock('../data/account', () => ({ accounts: null, openData: () => null }));
 jest.mock('../lib/supabase', () => ({ getSupabaseClient: () => mockServer.client }));
 jest.mock('../lib/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));

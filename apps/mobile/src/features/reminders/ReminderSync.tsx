@@ -4,12 +4,13 @@ import { AppState } from 'react-native';
 
 import { notificationGateway } from '../../data/notification-gateway';
 import { createReminderReconciler } from '../../data/reminder-reconciler';
+import { schedulesOf } from '../../data/repositories';
 import { ScheduleError } from '../../data/schedule-repository';
 import { planReminders } from '../../domain/reminder-plan';
 import { getDeviceTimezone } from '../../lib/date';
 import { logger } from '../../lib/logger';
 import { useAuthStore } from '../../stores/auth-store';
-import { activeSchedulesKey, scheduleRepository } from '../schedules/hooks';
+import { activeSchedulesKey } from '../schedules/hooks';
 import { useReminderHealth } from './health';
 import { useNotificationAccess } from './hooks';
 
@@ -36,7 +37,7 @@ export function ReminderSync() {
   const access = useNotificationAccess();
   const active = useQuery({
     queryKey: activeSchedulesKey(userId),
-    queryFn: () => scheduleRepository.listActive(),
+    queryFn: () => schedulesOf(userId).listActive(),
     enabled: notificationGateway.supported && !!userId,
     staleTime: 0,
     retry: false,
@@ -62,8 +63,10 @@ export function ReminderSync() {
     };
   }, [refresh]);
 
+  // No connection, or nothing downloaded yet, is no trouble: reminders already set stay as they are.
   const unread =
-    !!active.error && !(active.error instanceof ScheduleError && active.error.kind === 'network');
+    !!active.error &&
+    !(active.error instanceof ScheduleError && ['network', 'not-ready'].includes(active.error.kind));
   useEffect(() => {
     useReminderHealth.setState({ unread });
   }, [unread]);

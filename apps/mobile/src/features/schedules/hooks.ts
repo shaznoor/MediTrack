@@ -3,20 +3,11 @@ import { useEffect, useState } from 'react';
 
 import type { ScheduleWithSlots, UUID } from '@meditrack/types';
 
-import {
-  createSupabaseScheduleRepository,
-  ScheduleError,
-  type SaveSchedule,
-} from '../../data/schedule-repository';
+import { schedulesOf } from '../../data/repositories';
+import { ScheduleError, type SaveSchedule, type ScheduleRepository } from '../../data/schedule-repository';
 import type { TimezoneContext } from '../../domain/schedule';
 import { getDeviceTimezone } from '../../lib/date';
-import { logger } from '../../lib/logger';
-import { getSupabaseClient } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/auth-store';
-
-export const scheduleRepository = createSupabaseScheduleRepository(getSupabaseClient, (kind, op) =>
-  logger.warn('schedule_error', { op, kind }),
-);
 
 /** Includes the user, so one account's cache can never be read by another. */
 export const schedulesKey = (userId: string | undefined) => ['schedules', userId] as const;
@@ -29,9 +20,9 @@ export function useSchedule(medicationId: UUID) {
   const userId = useUserId();
   return useQuery({
     queryKey: [...schedulesKey(userId), medicationId],
-    queryFn: () => scheduleRepository.getForMedication(medicationId),
+    queryFn: () => schedulesOf(userId).getForMedication(medicationId),
     enabled: !!userId && !!medicationId,
-    retry: false, // supabase-js already retries failed reads
+    retry: false,
   });
 }
 
@@ -40,7 +31,7 @@ export function useActiveSchedules() {
   const userId = useUserId();
   return useQuery({
     queryKey: activeSchedulesKey(userId),
-    queryFn: () => scheduleRepository.listActive(),
+    queryFn: () => schedulesOf(userId).listActive(),
     enabled: !!userId,
     retry: false,
   });
@@ -48,14 +39,14 @@ export function useActiveSchedules() {
 
 /** Shares the cache rules: store the server's answer, and re-read after any failure. */
 function useScheduleMutation<V, R extends ScheduleWithSlots | void>(
-  mutationFn: (v: V) => Promise<R>,
+  run: (repository: ScheduleRepository, v: V) => Promise<R>,
   medicationIdOf: (v: V) => UUID,
 ) {
   const userId = useUserId();
   const client = useQueryClient();
   const key = (v: V) => [...schedulesKey(userId), medicationIdOf(v)];
   return useMutation({
-    mutationFn,
+    mutationFn: (v: V) => run(schedulesOf(userId), v),
     onSuccess: (result, v) => client.setQueryData(key(v), result ?? null),
     // It may have been saved although the reply was lost, or the cached copy is stale.
     onError: (_, v) => void client.invalidateQueries({ queryKey: key(v) }),
@@ -66,18 +57,17 @@ function useScheduleMutation<V, R extends ScheduleWithSlots | void>(
 
 export const useSaveSchedule = () =>
   useScheduleMutation(
-    (v: SaveSchedule) => scheduleRepository.save(v),
+    (r, v: SaveSchedule) => r.save(v),
     (v) => v.medicationId,
   );
 export const useSetScheduleActive = () =>
   useScheduleMutation(
-    (v: { schedule: ScheduleWithSlots; active: boolean }) =>
-      scheduleRepository.setActive(v.schedule, v.active),
+    (r, v: { schedule: ScheduleWithSlots; active: boolean }) => r.setActive(v.schedule, v.active),
     (v) => v.schedule.medicationId,
   );
 export const useDeleteSchedule = () =>
   useScheduleMutation(
-    (s: ScheduleWithSlots) => scheduleRepository.remove(s),
+    (r, s: ScheduleWithSlots) => r.remove(s),
     (s) => s.medicationId,
   );
 

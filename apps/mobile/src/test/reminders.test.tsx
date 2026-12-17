@@ -29,6 +29,8 @@ let mockPathname = '/';
 let mockDevice = 'Asia/Kolkata';
 const mockUpdateProfile = jest.fn();
 
+// As in the web preview: straight to the server. With the phone's own data: offline.test.tsx.
+jest.mock('../data/account', () => ({ accounts: null, openData: () => null }));
 jest.mock('../lib/supabase', () => ({ getSupabaseClient: () => mockServer.client }));
 jest.mock('../lib/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock('../lib/date', () => ({ ...jest.requireActual('../lib/date'), getDeviceTimezone: () => mockDevice }));

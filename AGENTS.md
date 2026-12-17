@@ -22,7 +22,7 @@ pnpm --filter @meditrack/mobile dev    # Expo Metro (dev-client build recommende
 pnpm --filter @meditrack/web dev       # Next.js (http://localhost:3000)
 ```
 
-Mobile spikes (Node-verified): `node apps/mobile/scripts/spikes/verify-occurrence-id.mjs` and `verify-sqlite.mjs` (run from `apps/mobile`).
+Mobile spike (Node-verified): `node scripts/spikes/verify-occurrence-id.mjs` (run from `apps/mobile`). Sync tests with real requests: `pnpm --filter @meditrack/mobile test:sync` (needs Docker).
 
 ## Quality gates (must pass before declaring done)
 

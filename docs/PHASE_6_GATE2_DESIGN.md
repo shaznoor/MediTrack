@@ -55,6 +55,14 @@ Everything else here is a design that has not been built. Labels: **[Tested]** i
 > - A profile that arrives after signing out doesn't recreate the file.
 > - The weekly check of the whole file runs at a start, and at the next start after any sign of damage.
 
+> **Migration applied, 2026-12-17.** With owner approval, `20261217120000_sync.sql` was applied to `meditrack-dev` with `supabase db push`, as the only pending migration. Beforehand no row broke the new rules. Afterwards: the content of all medications, schedules and slots is unchanged (same checksums), the five functions match the file, earlier functions are untouched, signed-out calls are refused, `effective_from` is still not writable, and the advisors report nothing new. No sync has run against it yet.
+
+> **Step 7, 2026-12-17.** Screens and reminders now use the phone's own database (`data/repositories.ts`); only the web preview still asks Supabase directly. A sync starts when an account is opened, after each saved change, on reopening the app, on reconnecting, and when a list is pulled down (`features/sync/SyncRunner.tsx`). The reminder plan, engine and reconciler are unchanged. The Phase 1 SQLite spike is gone, and lint allows `expo-sqlite` only in the local database. Tests: `offline.test.tsx` (14, with real account files and engine).
+>
+> **On the POCO C71 in Expo Go, against `meditrack-dev`, fictional data:** first download; a resumed schedule set 31 reminders and reached the server, counted from the tap; in airplane mode a restart kept data and reminders, a medicine with a schedule was added (30 more reminders) and another paused (30 fewer), and both survived another restart; after reconnecting everything arrived by itself, dated from when it was made; a deletion reached the server with its schedule and times. One fault found and fixed: after an offline start the reconnection itself was missed, so the sync waited for its retry (about 30 s). **Not yet rechecked on the phone.** Not tried on a phone: conflicts between two devices, an installed build, updating the installed app.
+>
+> Until step 8 the app doesn't show whether changes are waiting, or let the user answer a conflict, so step 7 shouldn't be released on its own.
+
 ## 1. Gate 1 decisions
 
 | # | Point | Resolution | Section |

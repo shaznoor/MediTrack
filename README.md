@@ -106,7 +106,6 @@ pnpm --filter @meditrack/web build
 
 # Phase 1 spike verifications (Node, from apps/mobile)
 node scripts/spikes/verify-occurrence-id.mjs
-node scripts/spikes/verify-sqlite.mjs
 ```
 
 Env files: copy `apps/mobile/.env.example` → `apps/mobile/.env` and

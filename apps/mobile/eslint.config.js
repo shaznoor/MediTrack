@@ -13,4 +13,15 @@ module.exports = [
       'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
   },
+  {
+    // One connection and one queue per account file: docs/PHASE_6_GATE2_DESIGN.md §4.1.
+    files: ['app/**', 'src/**'],
+    ignores: ['src/data/local/expo-driver.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: [{ name: 'expo-sqlite', message: 'Use the local database in src/data/local instead.' }] },
+      ],
+    },
+  },
 ];

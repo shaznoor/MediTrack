@@ -3,18 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Medication, UUID } from '@meditrack/types';
 import type { MedicationInput } from '@meditrack/validation';
 
-import {
-  createSupabaseMedicationRepository,
-  MedicationError,
-} from '../../data/medication-repository';
-import { logger } from '../../lib/logger';
-import { getSupabaseClient } from '../../lib/supabase';
+import { MedicationError } from '../../data/medication-repository';
+import { medicationsOf } from '../../data/repositories';
 import { useAuthStore } from '../../stores/auth-store';
 import { activeSchedulesKey, schedulesKey } from '../schedules/hooks';
-
-const repository = createSupabaseMedicationRepository(getSupabaseClient, (kind, op) =>
-  logger.warn('medication_error', { op, kind }),
-);
 
 /** Keys include the user so one account's cache can never be read by another. */
 const listKey = (userId: string | undefined) => ['medications', userId, 'list'] as const;
@@ -22,14 +14,14 @@ const detailKey = (userId: string | undefined, id: UUID) =>
   ['medications', userId, 'detail', id] as const;
 const useUserId = () => useAuthStore((s) => s.user?.id);
 
-/** supabase-js already retries failed reads; retrying again here only delays the message. */
+/** Reading the phone's own data again wouldn't help; changes are sent by the sync. */
 const retry = false;
 
 export function useMedications() {
   const userId = useUserId();
   return useQuery({
     queryKey: listKey(userId),
-    queryFn: () => repository.list(),
+    queryFn: () => medicationsOf(userId).list(),
     enabled: !!userId,
     retry,
   });
@@ -40,7 +32,7 @@ export function useMedication(id: UUID) {
   const client = useQueryClient();
   return useQuery({
     queryKey: detailKey(userId, id),
-    queryFn: () => repository.get(id),
+    queryFn: () => medicationsOf(userId).get(id),
     enabled: !!userId && !!id,
     retry,
     placeholderData: () =>
@@ -77,9 +69,9 @@ export function useCreateMedication() {
   const client = useQueryClient();
   const onSuccess = useStoreResult();
   return useMutation({
-    mutationFn: (v: { id: UUID; input: MedicationInput }) => repository.create(v.id, v.input),
+    mutationFn: (v: { id: UUID; input: MedicationInput }) => medicationsOf(userId).create(v.id, v.input),
     onSuccess,
-    // It may have been saved even though the reply was lost, so the list must be re-read.
+    // On the web it may have been saved even though the reply was lost, so the list must be re-read.
     onError: () => void client.invalidateQueries({ queryKey: listKey(userId) }),
   });
 }
@@ -92,12 +84,13 @@ function useRefreshReminders() {
 }
 
 export function useUpdateMedication() {
+  const userId = useUserId();
   const onSettled = useRefreshReminders();
   const onSuccess = useStoreResult();
   const onError = useRefreshOnStale();
   return useMutation({
     mutationFn: (v: { id: UUID; version: number; input: MedicationInput }) =>
-      repository.update(v.id, v.version, v.input),
+      medicationsOf(userId).update(v.id, v.version, v.input),
     onSuccess,
     onError,
     onSettled,
@@ -112,7 +105,7 @@ export function useSetMedicationActive() {
   const onError = useRefreshOnStale();
   return useMutation({
     mutationFn: (v: { medication: Medication; active: boolean }) =>
-      repository.setActive(v.medication.id, v.medication.version, v.active),
+      medicationsOf(userId).setActive(v.medication.id, v.medication.version, v.active),
     onSuccess: (m) => {
       store(m);
       // The database pauses the schedule together with its medication.
@@ -129,7 +122,7 @@ export function useDeleteMedication() {
   const client = useQueryClient();
   const onError = useRefreshOnStale();
   return useMutation({
-    mutationFn: (m: Medication) => repository.remove(m.id, m.version),
+    mutationFn: (m: Medication) => medicationsOf(userId).remove(m.id, m.version),
     onSuccess: (_, m) => {
       client.setQueryData<Medication[]>(listKey(userId), (old) => old?.filter((x) => x.id !== m.id));
       void client.invalidateQueries({ queryKey: listKey(userId) });

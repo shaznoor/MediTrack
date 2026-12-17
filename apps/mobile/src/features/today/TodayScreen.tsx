@@ -16,6 +16,7 @@ import {
   Skeleton,
   Text,
 } from '../../components/ui';
+import { syncNow } from '../../data/repositories';
 import { addDays, planDay, type PlannedDose } from '../../domain/day-plan';
 import { FORM_LABELS, formatStrength } from '../../domain/medication';
 import { localDateOf } from '../../domain/timezone';
@@ -60,7 +61,9 @@ export function TodayScreen() {
 
   const refresh = () => {
     setRefreshing(true);
-    void Promise.all([schedules.refetch(), medications.refetch()]).finally(() =>
+    void syncNow()
+      .then(() => Promise.all([schedules.refetch(), medications.refetch()]))
+      .finally(() =>
       setRefreshing(false),
     );
   };

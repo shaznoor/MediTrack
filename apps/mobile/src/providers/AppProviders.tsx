@@ -26,7 +26,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
-        defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
+        defaultOptions: {
+          // Medicines are on the phone: being offline is no reason to wait.
+          queries: { retry: 1, staleTime: 30_000, networkMode: 'always' },
+          mutations: { networkMode: 'always' },
+        },
       }),
   );
   return (

@@ -18,6 +18,7 @@ import {
   Text,
   useToast,
 } from '../../components/ui';
+import { syncNow } from '../../data/repositories';
 import { FORM_LABELS, formatStrength, ROUTE_LABELS } from '../../domain/medication';
 import { formatDate, formatDateTime } from '../../lib/date';
 import { useTheme } from '../../theme/useTheme';
@@ -92,7 +93,9 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void query.refetch().finally(() => setRefreshing(false));
+              void syncNow()
+                .then(() => query.refetch())
+                .finally(() => setRefreshing(false));
             }}
           />
         }
