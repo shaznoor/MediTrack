@@ -173,7 +173,23 @@ describe('keeping reminders in step', () => {
     await waitFor(() => expect(times()).toEqual(['03:30', '14:30']));
   });
 
+  /**
+   * Fixes the time but lets timers run. Within two hours after 20:00 in Tokyo
+   * that dose counts as "due just now" and keeps its old reminder for today.
+   */
+  const atNoon = () =>
+    jest.useFakeTimers({
+      now: new Date('2026-06-01T06:30:00Z'),
+      doNotFake: [
+        'hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame',
+        'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval',
+        'setTimeout', 'clearTimeout',
+      ],
+    });
+  afterEach(() => jest.useRealTimers());
+
   test('home timezone change', async () => {
+    atNoon();
     await show();
     await pending(FULL);
     await act(async () => setAuth({ profile: { ...PROFILE, homeTimezone: 'Asia/Tokyo' } }));
@@ -182,6 +198,7 @@ describe('keeping reminders in step', () => {
   });
 
   test('device timezone change, for a schedule that follows the device', async () => {
+    atNoon();
     mockServer.schedules[0]!.timezone_mode = 'device';
     await show();
     await pending(FULL);
