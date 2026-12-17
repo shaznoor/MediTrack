@@ -33,6 +33,13 @@ Everything else here is a design that has not been built. Labels: **[Tested]** i
 > - **Choosing "theirs" for a schedule deleted and replaced here** removes the replacement.
 > - Whenever a conflict ends, a full download follows (already in 6.5).
 
+> **Step 4, 2026-12-17.** Adding, editing, archiving, restoring, pausing, resuming and deleting now work on the local database, behind the same interfaces as the Supabase repositories (`data/local/repositories.ts`); downloads and decisions are stored by `data/local/apply.ts`. No screen uses them yet. 44 tests on this PC's SQLite, not yet on a phone (`local-repositories.test.mjs`, which includes the planned `pull-apply` cases). Notes:
+>
+> - `base_json` holds the record in the app's own form, not the server's raw row. Server times are kept exactly as received.
+> - When a conflict ends, `last_full_pull_at` is cleared. That is how the engine will know that a full download is due, also after a restart.
+> - Deleting a medication that has an open question drops that question. If the server's copy had changed, the user is asked again, as "deleted here, edited there".
+> - A newer server version with the same content doesn't invalidate a form that is open.
+
 ## 1. Gate 1 decisions
 
 | # | Point | Resolution | Section |

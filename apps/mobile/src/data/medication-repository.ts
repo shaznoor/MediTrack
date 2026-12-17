@@ -11,6 +11,8 @@ export type MedicationErrorKind =
   | 'not-found'
   | 'conflict'
   | 'unavailable'
+  /** Nothing has been downloaded to this phone yet. Not the same as having no medicines. */
+  | 'not-ready'
   | 'unknown';
 
 /** User-safe copy only: database messages can contain row contents, so they are never surfaced. */
@@ -21,6 +23,7 @@ const MESSAGES: Record<MedicationErrorKind, string> = {
   invalid: 'Some details couldn’t be saved. Check the form and try again.',
   'not-found': 'This medication no longer exists.',
   conflict: 'This medication was changed somewhere else since you opened it.',
+  'not-ready': 'Your medicines haven’t been loaded on this phone yet. Connect to the internet once to load them.',
   unavailable: 'Medications aren’t available right now. Please try again later.',
   unknown: 'Something went wrong. Please try again.',
 };
@@ -59,7 +62,8 @@ export interface MedicationRepository {
 const COLUMNS =
   'id, user_id, name, generic_name, dosage_amount, dosage_unit, form, route, instructions, color, icon, notes, start_date, end_date, is_active, version, deleted_at, created_at, updated_at';
 
-interface MedicationRow {
+/** A row as the API returns it. */
+export interface MedicationRow {
   id: string;
   user_id: string;
   name: string;
@@ -81,7 +85,7 @@ interface MedicationRow {
   updated_at: string;
 }
 
-const fromRow = (r: MedicationRow): Medication => ({
+export const medicationFromRow = (r: MedicationRow): Medication => ({
   id: r.id,
   userId: r.user_id,
   name: r.name,
@@ -156,7 +160,7 @@ export function createSupabaseMedicationRepository(
       .is('deleted_at', null)
       .maybeSingle<MedicationRow>();
     if (error) return fail('get', error, status);
-    return data ? fromRow(data) : null;
+    return data ? medicationFromRow(data) : null;
   };
 
   /**
@@ -179,7 +183,7 @@ export function createSupabaseMedicationRepository(
       .select(COLUMNS)
       .maybeSingle<MedicationRow>();
     if (error) return fail(op, error, status);
-    if (data) return fromRow(data);
+    if (data) return medicationFromRow(data);
     const current = await find(id);
     if (!current) throw new MedicationError('not-found');
     if (applied(current)) return current;
@@ -197,7 +201,7 @@ export function createSupabaseMedicationRepository(
         .order('name')
         .returns<MedicationRow[]>();
       if (error) return fail('list', error, status);
-      return (data ?? []).map(fromRow);
+      return (data ?? []).map(medicationFromRow);
     },
     async get(id) {
       const found = await find(id);
@@ -220,7 +224,7 @@ export function createSupabaseMedicationRepository(
         return update(id, 1, input);
       }
       if (error) return fail('create', error, status);
-      return fromRow(data as MedicationRow);
+      return medicationFromRow(data as MedicationRow);
     },
     update,
     setActive: (id, version, active) =>

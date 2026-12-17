@@ -6,38 +6,20 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, beforeEach, describe, test } from 'node:test';
 
 import { loadTs } from './load-ts.mjs';
+import { createNodeSqlite } from './node-sqlite.mjs';
 
 const { databaseFileName, openLocalDatabase } = loadTs('src/data/local/database.ts');
 const { MIGRATIONS } = loadTs('src/data/local/schema.ts');
 const { checkLocalDatabase } = loadTs('src/data/local/self-check.ts');
 
-const dir = mkdtempSync(join(tmpdir(), 'meditrack-local-'));
-after(() => rmSync(dir, { recursive: true, force: true }));
-
-let opened = 0;
-/** Foreign keys start off, as on the phone, so turning them on is tested too. */
-const open = async (name) => {
-  const db = new DatabaseSync(join(dir, name), { enableForeignKeyConstraints: false });
-  opened++;
-  return {
-    exec: async (sql) => db.exec(sql),
-    run: async (sql, values) => ({ changes: Number(db.prepare(sql).run(...values).changes) }),
-    all: async (sql, values) => db.prepare(sql).all(...values),
-    close: async () => {
-      db.close();
-      opened--;
-    },
-  };
-};
-const remove = async (name) =>
-  ['', '-wal', '-shm'].forEach((x) => rmSync(join(dir, name) + x, { force: true }));
+const { dir, state, open, remove, cleanUp } = createNodeSqlite();
+after(cleanUp);
 const kind = (k) => (e) => e.name === 'LocalDatabaseError' && e.kind === k;
 
 const AT = '2026-01-01T00:00:00.000Z';
@@ -106,7 +88,7 @@ test('the checks that also run on the phone', async () => {
   const results = await checkLocalDatabase(open, remove, randomUUID(), randomUUID());
   assert.equal(results.length, 9);
   for (const r of results) assert.ok(r.ok, r.name);
-  assert.equal(opened, 0);
+  assert.equal(state.opened, 0);
 });
 
 describe('saving', () => {
@@ -152,7 +134,7 @@ describe('saving', () => {
     await assert.rejects(db.write((w) => w.run('DELETE FROM medications')), kind('closed'));
     assert.equal(await saving, 1);
     await Promise.all([closing, db.close()]);
-    assert.equal(opened, 0);
+    assert.equal(state.opened, 0);
   });
 
   test('the app killed inside a save: nothing of it remains', async () => {
@@ -221,7 +203,7 @@ describe('upgrades', () => {
           return false;
         },
       );
-      assert.equal(opened, 0);
+      assert.equal(state.opened, 0);
       await using((db) => db.write((w) => insert(w, 'medications', medication())));
       if (finished) {
         assert.ok(stopAt > 10); // Every call was covered, not just the first few.
@@ -275,7 +257,7 @@ describe('upgrades', () => {
     foreign.exec('CREATE TABLE something (x)');
     foreign.close();
     await assert.rejects(using(() => undefined), kind('damaged'));
-    assert.equal(opened, 0);
+    assert.equal(state.opened, 0);
   });
 
   test('what was being sent is looked into again, with its frozen copy', async () => {

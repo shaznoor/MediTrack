@@ -16,6 +16,7 @@ const MESSAGES: Record<MedicationErrorKind, string> = {
   invalid: 'This schedule couldn’t be saved. Check that the medication isn’t archived, then check the form.',
   'not-found': 'This schedule no longer exists. Go back to add a new one.',
   conflict: 'This schedule was changed somewhere else since you opened it.',
+  'not-ready': 'Your medicines haven’t been loaded on this phone yet. Connect to the internet once to load them.',
   unavailable: 'Schedules aren’t available right now. Please try again later.',
   unknown: 'Something went wrong. Please try again.',
 };
@@ -77,13 +78,14 @@ interface SyncRow {
   created_at: string;
   updated_at: string;
 }
-interface SlotRow extends SyncRow {
+export interface SlotRow extends SyncRow {
   schedule_id: string;
   local_time: string;
   label: string | null;
   sort_order: number;
 }
-interface ScheduleRow extends SyncRow {
+/** A schedule with its slots, as the API returns it. */
+export interface ScheduleRow extends SyncRow {
   medication_id: string;
   frequency_type: ScheduleWithSlots['frequencyType'];
   interval_days: number | null;
@@ -117,7 +119,7 @@ const syncFields = (r: SyncRow) => ({
   updatedAt: r.updated_at,
 });
 
-const fromRow = (r: ScheduleRow): ScheduleWithSlots => ({
+export const scheduleFromRow = (r: ScheduleRow): ScheduleWithSlots => ({
   ...syncFields(r),
   medicationId: r.medication_id,
   frequencyType: r.frequency_type,
@@ -170,7 +172,7 @@ export function createSupabaseScheduleRepository(
       .limit(1)
       .maybeSingle<ScheduleRow>();
     if (error) return fail('get', error, status);
-    return data ? fromRow(data) : null;
+    return data ? scheduleFromRow(data) : null;
   };
 
   /**
@@ -218,7 +220,7 @@ export function createSupabaseScheduleRepository(
         rows.push(...data);
       } while (rows.length < total);
       return rows.map((r) => ({
-        schedule: fromRow(r),
+        schedule: scheduleFromRow(r),
         medication: {
           id: r.medication.id,
           name: r.medication.name,
@@ -245,7 +247,7 @@ export function createSupabaseScheduleRepository(
       });
       if (isConflict(error?.code)) return explain(medicationId, (s) => matchesInput(s, input));
       if (error) return fail('save', error, status);
-      return fromRow(data as ScheduleRow);
+      return scheduleFromRow(data as ScheduleRow);
     },
     async setActive(schedule, active) {
       const { data, error, status } = await client()
@@ -257,7 +259,7 @@ export function createSupabaseScheduleRepository(
         .is('slots.deleted_at', null)
         .select(COLUMNS)
         .maybeSingle<ScheduleRow>();
-      if (data) return fromRow(data);
+      if (data) return scheduleFromRow(data);
       if (error && !isConflict(error.code)) return fail(active ? 'resume' : 'pause', error, status);
       return explain(
         schedule.medicationId,
