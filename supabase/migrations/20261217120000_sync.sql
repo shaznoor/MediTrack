@@ -142,11 +142,21 @@ begin
     if not found then
       raise exception 'schedule changed or no longer exists' using errcode = 'PT409';
     end if;
-  elsif exists (
-    select 1 from public.medication_schedules s
-    where s.medication_id = p_medication_id and s.deleted_at is null
-  ) then
-    raise exception 'medication already has a schedule' using errcode = 'PT409';
+  else
+    -- Phase 4 checks the medication only for active schedules. The lock makes a
+    -- simultaneous delete wait, so it can't miss a schedule added here.
+    perform 1 from public.medications m
+      where m.id = p_medication_id and m.deleted_at is null
+      for share;
+    if not found then
+      raise exception 'medication does not exist' using errcode = '23514';
+    end if;
+    if exists (
+      select 1 from public.medication_schedules s
+      where s.medication_id = p_medication_id and s.deleted_at is null
+    ) then
+      raise exception 'medication already has a schedule' using errcode = 'PT409';
+    end if;
   end if;
 
   perform set_config('meditrack.effective_from', (

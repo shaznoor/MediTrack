@@ -236,6 +236,8 @@ export async function runSyncApiTests({ url, secret, sql, sqlAsync }) {
       r.data.schedules.find((s) => s.id === sch2).slots.every((s) => s.deleted_at),
     r,
   );
+  r = await save(A, randomUUID(), med2, null, [slot(randomUUID(), '08:00')], { p_is_active: false });
+  ok('a deleted medication takes no schedule, not even a paused one', r.status === 400 && r.data.code === '23514', r);
   r = await patch(A, med2, 2, { version: 3, deleted_at: null });
   ok('deletion is final', r.status === 409, r);
 
