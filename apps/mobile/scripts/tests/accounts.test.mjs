@@ -12,7 +12,8 @@ import { loadTs } from './load-ts.mjs';
 import { createNodeSqlite } from './node-sqlite.mjs';
 
 const { createAccounts } = loadTs('src/data/account/accounts.ts');
-const { databaseFileName } = loadTs('src/data/local/database.ts');
+const { databaseFileName, openLocalDatabase } = loadTs('src/data/local/database.ts');
+const { MIGRATIONS } = loadTs('src/data/local/schema.ts');
 const { createLocalRepositories } = loadTs('src/data/local/repositories.ts');
 const { applyDownload } = loadTs('src/data/local/apply.ts');
 const { readProfile, writeProfile } = loadTs('src/data/local/profile.ts');
@@ -32,9 +33,9 @@ const PROFILE = {
 };
 
 let ana, ben, stored, attached, accounts, clock;
-const start = () => {
+const start = (openDriver = sqlite.open) => {
   accounts = createAccounts({
-    openDriver: sqlite.open,
+    openDriver,
     remove: sqlite.remove,
     notes: {
       get: async (k) => stored.get(k) ?? null,
@@ -297,6 +298,26 @@ describe('a damaged file', () => {
     await restart();
     await assert.rejects(accounts.open(ana), { kind: 'newer' });
     assert.ok(exists(ana) && !exists(ana, 2));
+  });
+
+  test('an upgrade that fails isn’t damage either: nothing is replaced, and the next start does it', async () => {
+    const old = await openLocalDatabase({ userId: ana, open: sqlite.open, migrations: MIGRATIONS.slice(0, 1) });
+    await old.write((w) => w.run("UPDATE meta SET initial_sync_at = 'x'"));
+    await createLocalRepositories({ db: old, newId: randomUUID }).medications.create(randomUUID(), INPUT);
+    await old.close();
+    const bytes = readFileSync(path(ana));
+    start(async (name) => {
+      const driver = await sqlite.open(name);
+      return { ...driver, exec: async (sql) => (sql.includes('outbox_2') ? Promise.reject(new Error('disk I/O error')) : driver.exec(sql)) };
+    });
+    await assert.rejects(accounts.open(ana), { kind: 'failed' });
+    assert.ok(exists(ana) && !exists(ana, 2));
+    assert.ok(bytes.equals(readFileSync(path(ana))));
+    start();
+    const a = await accounts.open(ana);
+    assert.equal(a.repaired, null);
+    assert.equal(await accounts.unsent(), 1);
+    assert.deepEqual(await list(), ['Testalin']);
   });
 
   test('checked as a whole once a week, and at the next start after trouble', async () => {

@@ -39,8 +39,8 @@ export type MedicationRoute =
 
 /** "Once" is a daily schedule that starts and ends on the same date. */
 export type FrequencyType = 'daily' | 'weekly' | 'interval_days';
-export type DoseStatus = 'pending' | 'taken' | 'skipped' | 'snoozed' | 'missed';
-export type OccurrenceKind = 'scheduled' | 'adhoc';
+/** What a person recorded. 'pending' = taken back. Due and missed are calculated, never stored. */
+export type DoseStatus = 'taken' | 'skipped' | 'pending';
 export type DevicePlatform = 'ios' | 'android' | 'web';
 
 export interface SyncableFields {
@@ -122,41 +122,101 @@ export interface ScheduleWithSlots extends MedicationSchedule {
 }
 
 /**
- * dose_logs — §2.5.
- * Identity is `occurrenceId` (+ userId); `scheduledAt` is a derived instant
- * for ordering only and is NEVER identity (ARCHITECTURE §5.1).
+ * plan_revisions — §2.5. What was planned from a moment on. The contents have the
+ * server's names, because they are stored and sent as they are.
  */
-export interface DoseLog extends SyncableFields {
-  id: UUID;
-  userId: UUID;
+export interface MedicationPlan {
+  name: string;
+  dosage_amount: number | null;
+  dosage_unit: string | null;
+  form: MedicationForm | null;
+  start_date: ISODate | null;
+  end_date: ISODate | null;
+  is_active: boolean;
+  deleted: boolean;
+}
+export interface SchedulePlan {
+  frequency_type: FrequencyType;
+  interval_days: number | null;
+  days_of_week: number[] | null;
+  timezone_mode: TimezoneMode;
+  start_date: ISODate;
+  end_date: ISODate | null;
+  is_active: boolean;
+  deleted: boolean;
+  slots: { id: UUID; time: LocalTime; label: string | null }[];
+}
+interface PlanRevisionFields {
+  entityId: UUID;
   medicationId: UUID;
-  scheduleSlotId: UUID | null;
+  /** The server's version of the record; null = made on this phone and not sent yet. */
+  version: number | null;
+  /** 1, 2, … = in force offline before the change that was sent, which is 0. */
+  part: number;
+  validFrom: ISODateTime;
+  /** The clock it was read from: turns `validFrom` into a date and time. */
+  zone: string;
+}
+export type PlanRevision = PlanRevisionFields &
+  (
+    | { entity: 'medication'; content: MedicationPlan }
+    | { entity: 'schedule'; content: SchedulePlan }
+  );
+
+/** A dose as it was planned, with the medication as it was then. Never changes once recorded. */
+export interface PlannedOccurrence {
+  /** Identity, together with the user (ARCHITECTURE §5.1). `scheduledAt` never is. */
   occurrenceId: UUID;
-  occurrenceKind: OccurrenceKind;
-  scheduledAt: ISODateTime;
+  medicationId: UUID;
+  scheduleSlotId: UUID;
   scheduledLocalDate: ISODate;
   scheduledLocalTime: LocalTime;
-  timezone: string; // originating-zone snapshot, preserved forever
-  status: DoseStatus;
-  takenAt: ISODateTime | null;
-  notes: string | null;
+  timezone: string;
+  scheduledAt: ISODateTime;
+  medicationName: string;
+  dosageAmount: number | null;
+  dosageUnit: string | null;
+  form: MedicationForm | null;
+  slotLabel: string | null;
 }
 
-/** dose_status_history — §2.6. Immutable, append-only audit (no version/deletedAt). */
-export interface DoseStatusHistory {
+/** One answer of a person. The id is made with it, so sending it twice stores it once. */
+export interface DoseAnswer {
   id: UUID;
+  status: DoseStatus;
+  /** Only for 'taken'. */
+  takenAt: ISODateTime | null;
+  answeredAt: ISODateTime;
+  note: string | null;
+}
+
+/** dose_logs — §2.5. */
+export interface DoseLog extends PlannedOccurrence {
   userId: UUID;
-  doseLogId: UUID;
+  status: DoseStatus;
+  takenAt: ISODateTime | null;
+  answeredAt: ISODateTime;
+  note: string | null;
+  /** The server's; null = it hasn't confirmed any answer yet. */
+  version: number | null;
+}
+
+/** dose_status_history — §2.5. One row for every version of a record. Never changes. */
+export interface DoseStatusHistory {
   occurrenceId: UUID;
+  /** Null = given on this phone and not sent yet. */
+  version: number | null;
+  answerId: UUID;
   fromStatus: DoseStatus | null;
   toStatus: DoseStatus;
-  versionBefore: number | null;
-  versionAfter: number;
-  reason: string | null;
-  clientMutationId: UUID;
-  changedAt: ISODateTime; // client-reported
-  createdAt: ISODateTime; // server receipt
-  deviceId: string | null;
+  fromTakenAt: ISODateTime | null;
+  toTakenAt: ISODateTime | null;
+  reason: 'answer' | 'correction' | 'note' | 'conflict';
+  /** For a conflict: the answers that don't stand, and whose they were. */
+  notKept:
+    | { by: 'server' | 'device'; status: DoseStatus; takenAt: ISODateTime | null; answeredAt: ISODateTime }[]
+    | null;
+  answeredAt: ISODateTime;
 }
 
 /** device_tokens — §2.7. Reserved for post-MVP server push. */

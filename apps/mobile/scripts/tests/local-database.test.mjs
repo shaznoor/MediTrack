@@ -4,6 +4,7 @@
  * developer check in Settings covers that. Fictional data only.
  */
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -275,6 +276,131 @@ describe('upgrades', () => {
   });
 });
 
+describe('upgrade to version 2: plan history and doses', () => {
+  const OLD = MIGRATIONS.slice(0, 1);
+  const V2 = MIGRATIONS[1];
+  /** The upgrade's own statements, to stop after each of them. */
+  const statements = V2.split(/(?<=;)[^\S\n]*(?:--[^\n]*)?\n/).filter((s) => /;\s*$/.test(s));
+  const raw = (query) => {
+    const db = new DatabaseSync(join(dir, databaseFileName(owner)));
+    try {
+      return db.prepare(query).all().map((r) => ({ ...r }));
+    } finally {
+      db.close();
+    }
+  };
+  const TABLES = ['meta', 'medications', 'medication_schedules', 'schedule_slots', 'outbox', 'conflicts'];
+  const everything = () => JSON.stringify(TABLES.map((t) => raw(`SELECT * FROM ${t} ORDER BY 1, 2`)));
+
+  /** A version 1 file with everything that can be waiting. Returns the medications' ids. */
+  const makeOld = async () => {
+    const ids = {};
+    await using(
+      (db) =>
+        db.write(async (w) => {
+          for (const [what, x] of Object.entries({
+            fresh: {},
+            sent: { state: 'in_flight', ...sent, sent_payload: '{"name":"Testalin"}', expected_version: 3, operation: 'UPDATE' },
+            asked: { state: 'conflict', last_error: 'conflict', ever_sent: 1 },
+            refused: { state: 'failed', last_error: 'invalid', attempts: 2, next_attempt_at: AT },
+          })) {
+            const m = medication({ name: what });
+            ids[what] = m.id;
+            await insert(w, 'medications', m);
+            await insert(w, 'outbox', outbox(m.id, x));
+          }
+          const s = schedule(ids.fresh);
+          await insert(w, 'medication_schedules', s);
+          await insert(w, 'schedule_slots', slot(s.id, '08:00'));
+          await insert(w, 'outbox', outbox(ids.fresh, { entity_type: 'schedule', entity_id: s.id }));
+          await insert(w, 'conflicts', {
+            entity_type: 'medication', entity_id: ids.asked, owner_id: owner, medication_id: ids.asked, kind: 'both_edited',
+            base_json: '{"a":1}', local_json: '{"b":2}', server_json: '{"c":3}', server_version: 4, detected_at: AT, updated_at: AT,
+          });
+        }),
+      { migrations: OLD },
+    );
+    return ids;
+  };
+
+  test('nothing that waits is lost or changed, column by column', async () => {
+    const ids = await makeOld();
+    // Opening version 1 again puts the unanswered request back, as every start does.
+    const before = raw('SELECT * FROM outbox ORDER BY op_id').map((r) => (r.state === 'in_flight' ? { ...r, state: 'pending' } : r));
+    const asked = raw('SELECT * FROM conflicts');
+    assert.equal(before.length, 5);
+    await using(async (db) => {
+      const all = async (q) => (await db.read((r) => r.all(q))).map((r) => ({ ...r }));
+      assert.deepEqual(await all('SELECT * FROM outbox ORDER BY op_id'), before);
+      assert.deepEqual(await all('SELECT * FROM conflicts'), asked);
+      const [unanswered] = await all(`SELECT * FROM outbox WHERE entity_id = '${ids.sent}'`);
+      assert.deepEqual([unanswered.state, unanswered.sent_payload, unanswered.sent_revision], ['pending', '{"name":"Testalin"}', 1]);
+      assert.deepEqual(await all('PRAGMA foreign_keys'), [{ foreign_keys: 1 }]);
+      assert.deepEqual(await all('PRAGMA foreign_key_check'), []);
+      assert.equal((await all('SELECT owner_id FROM meta'))[0].owner_id, owner);
+      assert.deepEqual(await all('SELECT dose_position, doses_loaded_at, tracking_from FROM meta'), [
+        { dose_position: 0, doses_loaded_at: null, tracking_from: null },
+      ]);
+    });
+    assert.equal(version(), 2);
+  });
+
+  test('stopped after each statement: the file is as it was, and the next start upgrades it', async () => {
+    assert.ok(statements.length > 25, String(statements.length));
+    await makeOld();
+    const before = everything();
+    for (let i = 1; i <= statements.length; i++) {
+      const broken = `${statements.slice(0, i).join('\n')}\nSELECT no_such_function();`;
+      await assert.rejects(using(() => undefined, { migrations: [...OLD, broken] }), kind('failed'));
+      assert.equal(version(), 1);
+      assert.equal(everything(), before, `after statement ${i}`);
+    }
+    await using(async (db) => assert.equal((await db.read((r) => r.all('SELECT 1 FROM outbox'))).length, 5));
+  });
+
+  test('the app killed during the upgrade', async () => {
+    await makeOld();
+    const before = everything();
+    for (const i of [1, 8, 16, 22, 27, statements.length]) {
+      const child = spawnSync(process.execPath, [
+        '-e',
+        `const { DatabaseSync } = require('node:sqlite');
+         const db = new DatabaseSync(process.argv[1]);
+         db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA cache_size = 1; BEGIN IMMEDIATE');
+         db.exec(Buffer.from(process.argv[2], 'base64').toString());
+         process.stdout.write('ready');
+         process.kill(process.pid, 'SIGKILL');`,
+        join(dir, databaseFileName(owner)),
+        Buffer.from(statements.slice(0, i).join('\n')).toString('base64'),
+      ]);
+      assert.equal(child.stdout.toString(), 'ready'); // It really got that far.
+      assert.equal(version(), 1);
+      assert.equal(everything(), before, `killed after statement ${i}`);
+    }
+    await using(async (db) => assert.equal((await db.read((r) => r.all('SELECT 1 FROM conflicts'))).length, 1));
+  });
+
+  test('a waiting change left behind would stop it', async () => {
+    await makeOld();
+    const before = everything();
+    for (const table of ['outbox', 'conflicts']) {
+      const lossy = V2.replace(`FROM ${table};\n`, `FROM ${table} WHERE entity_id IS NULL;\n`);
+      assert.notEqual(lossy, V2);
+      await assert.rejects(using(() => undefined, { migrations: [...OLD, lossy] }), kind('failed'));
+      assert.equal(everything(), before);
+    }
+  });
+
+  test('an app without it refuses the newer file and leaves every byte alone', async () => {
+    await makeOld();
+    await using(() => undefined);
+    const bytes = () => readFileSync(join(dir, databaseFileName(owner)));
+    const before = bytes();
+    await assert.rejects(using(() => undefined, { migrations: OLD }), kind('newer'));
+    assert.ok(before.equals(bytes()));
+  });
+});
+
 describe('accounts', () => {
   test('another account’s file is refused before anything is changed', async () => {
     await using((db) => db.write((w) => insert(w, 'medications', medication())));
@@ -371,6 +497,55 @@ describe('rules', () => {
       ['half a frozen copy', 'outbox', outbox(m.id, { sent_at: AT })],
       ['free-text error', 'outbox', outbox(m.id, { last_error: 'Testalin failed' })],
     ]));
+
+  const dose = (x = {}) => ({
+    occurrence_id: randomUUID(), user_id: owner, medication_id: randomUUID(), schedule_slot_id: randomUUID(), scheduled_local_date: '2026-01-10',
+    scheduled_local_time: '08:00', timezone: 'UTC', scheduled_at: AT, medication_name: 'Testalin', status: 'taken', taken_at: AT, answered_at: AT, ...x,
+  });
+
+  test('doses', () =>
+    refuses((m) => [
+      ...Object.entries({
+        'another owner': { user_id: randomUUID() },
+        'a missed dose': { status: 'missed', taken_at: null },
+        'taken without a time': { taken_at: null },
+        'skipped with a time': { status: 'skipped' },
+        'impossible date': { scheduled_local_date: '2026-02-30' },
+        'time with seconds': { scheduled_local_time: '08:00:00' },
+        'long note': { note: 'x'.repeat(501) },
+        'version 0': { version: 0 },
+      }).map(([label, x]) => [label, 'dose_logs', dose(x)]),
+      ['history without its dose', 'dose_status_history', { answer_id: randomUUID(), occurrence_id: randomUUID(), to_status: 'taken', reason: 'answer', answered_at: AT, made_here: 1 }],
+      ['a medication entry without a medication', 'outbox', outbox(null, { entity_id: m.id })],
+      ['a dose entry with one', 'outbox', outbox(m.id, { entity_type: 'dose', entity_id: randomUUID() })],
+    ]));
+
+  test('a dose needs no medication, and its history one row per version and answer', () =>
+    using(async (db) => {
+      const d = dose();
+      const row = (x) => ({ answer_id: randomUUID(), occurrence_id: d.occurrence_id, to_status: 'taken', reason: 'answer', answered_at: AT, made_here: 1, ...x });
+      const one = row({ version: 1 });
+      await db.write(async (w) => {
+        await insert(w, 'dose_logs', d);
+        await insert(w, 'dose_status_history', one);
+        await insert(w, 'dose_status_history', row({ version: null })); // Any number may wait.
+        await insert(w, 'dose_status_history', row({ version: null }));
+        await insert(w, 'outbox', outbox(null, { entity_type: 'dose', entity_id: d.occurrence_id }));
+      });
+      await assert.rejects(db.write((w) => insert(w, 'dose_logs', dose({ occurrence_id: d.occurrence_id }))));
+      await assert.rejects(db.write((w) => insert(w, 'dose_status_history', row({ version: 1 }))));
+      await assert.rejects(db.write((w) => insert(w, 'dose_status_history', { ...one, version: 2 })));
+    }));
+
+  test('a plan from the server is stored once; any number can wait here', () =>
+    using(async (db) => {
+      const plan = (x) => ({ user_id: owner, entity: 'medication', entity_id: 'm', medication_id: 'm', valid_from: AT, zone: 'UTC', content: '{}', ...x });
+      await db.write(async (w) => {
+        for (const x of [{ version: 1 }, { version: 2, part: 1 }, { version: 2 }, {}, {}]) await insert(w, 'plan_revisions', plan(x));
+      });
+      await assert.rejects(db.write((w) => insert(w, 'plan_revisions', plan({ version: 2, part: 1 }))));
+      await assert.rejects(db.write((w) => insert(w, 'plan_revisions', plan({ content: 'not json' }))));
+    }));
 
   test('a new schedule can follow a deleted one, and nothing is removed by cascade', () =>
     using(async (db) => {
