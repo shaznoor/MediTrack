@@ -77,8 +77,11 @@ export function wallClock(instant: ISODateTime, zone: string): string {
 
 type InForce<P> = P & { from: string };
 
-/** One record's plans in the order they followed each other. Unsent ones come last, in the order given. */
-function inOrder<P extends PlanRevision>(plans: P[]): InForce<P>[] {
+/**
+ * One record's plans in the order they followed each other. Unsent ones come last, in the order given.
+ * `clock` reads all of them on one clock instead of the one each was made with.
+ */
+function inOrder<P extends PlanRevision>(plans: P[], clock?: string): InForce<P>[] {
   const step = (p: PlanRevision) => (p.part === 0 ? Number.MAX_SAFE_INTEGER : p.part);
   return plans
     .map((p, i) => ({ p, i }))
@@ -88,7 +91,7 @@ function inOrder<P extends PlanRevision>(plans: P[]): InForce<P>[] {
         (a.p.version === null ? 0 : step(a.p) - step(b.p)) ||
         a.i - b.i,
     )
-    .map(({ p }) => ({ ...p, from: wallClock(p.validFrom, p.zone) }));
+    .map(({ p }) => ({ ...p, from: wallClock(p.validFrom, clock ?? p.zone) }));
 }
 
 /** The last plan that had begun by then. Clock times are compared, so today's timezone can't change the past. */
@@ -161,17 +164,14 @@ export function dueDoses({
   until: number;
 }): { doses: PlannedOccurrence[]; failed: UUID[] } {
   if (!tracking || after >= until) return { doses: [], failed: [] };
-  const begin = wallClock(tracking.from, tracking.zone);
   const medications = new Map<UUID, Extract<PlanRevision, { entity: 'medication' }>[]>();
   const schedules = new Map<UUID, Extract<PlanRevision, { entity: 'schedule' }>[]>();
   for (const p of plans) {
     if (p.entity === 'medication') medications.set(p.entityId, [...(medications.get(p.entityId) ?? []), p]);
     else schedules.set(p.entityId, [...(schedules.get(p.entityId) ?? []), p]);
   }
-  // A day either side: a clock change or another timezone can move a dose across midnight.
-  const firstDay = Number.isFinite(after)
-    ? laterDate(begin.slice(0, 10), localDateOf(after - 2 * DAY, 'UTC'))
-    : begin.slice(0, 10);
+  // A day or two either side: a clock change or another timezone can move a dose across midnight.
+  const firstDay = localDateOf(Math.max(after - 2 * DAY, Date.parse(tracking.from) - DAY), 'UTC');
   const lastDay = localDateOf(until + DAY, 'UTC');
 
   const doses: PlannedOccurrence[] = [];
@@ -180,10 +180,12 @@ export function dueDoses({
     const { medicationId } = revisions[0]!;
     try {
       const own = inOrder(revisions);
-      const names = inOrder(medications.get(medicationId) ?? []);
       own.forEach((plan, i) => {
         const c = plan.content;
         if (!c.is_active || c.deleted || c.slots.length === 0) return;
+        // Doses are on the schedule's clock, so the medication's plans and the start are read on it too.
+        const names = inOrder(medications.get(medicationId) ?? [], plan.zone);
+        const begin = wallClock(tracking.from, plan.zone);
         // A later plan covers everything after its own start.
         const replaced = own.slice(i + 1).map((x) => x.from.slice(0, 10));
         const from = laterDate(firstDay, plan.from.slice(0, 10));

@@ -24,7 +24,7 @@ export const waitingMedications = (db: LocalDatabase, at: string | null): Promis
   db.read(async (r) =>
     (
       await r.all<{ id: UUID }>(
-        `SELECT medication_id AS id FROM outbox WHERE state IN ('pending', 'in_flight')
+        `SELECT medication_id AS id FROM outbox WHERE state IN ('pending', 'in_flight') AND medication_id IS NOT NULL
          GROUP BY medication_id
          HAVING ? IS NULL OR max(coalesce(next_attempt_at, '')) <= ?
          ORDER BY min(created_at), medication_id`,

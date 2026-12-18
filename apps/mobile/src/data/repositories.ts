@@ -7,6 +7,7 @@ import type { UUID } from '@meditrack/types';
 import { logger } from '../lib/logger';
 import { getSupabaseClient } from '../lib/supabase';
 import { accounts, openData } from './account';
+import { DoseError, noDoses, type DoseRepository } from './dose-repository';
 import type { LocalRepositories } from './local/repositories';
 import {
   createSupabaseMedicationRepository,
@@ -26,9 +27,10 @@ const remote: LocalRepositories = {
   schedules: createSupabaseScheduleRepository(getSupabaseClient, (kind, op) =>
     logger.warn('schedule_error', { op, kind }),
   ),
+  doses: noDoses,
 };
 
-type Failure = typeof MedicationError | typeof ScheduleError;
+type Failure = typeof MedicationError | typeof ScheduleError | typeof DoseError;
 
 async function run<T>(
   userId: UUID | undefined,
@@ -73,6 +75,18 @@ export function schedulesOf(userId: UUID | undefined): ScheduleRepository {
     save: (request) => ask((r) => r.save(request)),
     setActive: (schedule, active) => ask((r) => r.setActive(schedule, active)),
     remove: (schedule) => ask((r) => r.remove(schedule)),
+  };
+}
+
+export function dosesOf(userId: UUID | undefined): DoseRepository {
+  const ask = <T>(job: (r: DoseRepository) => Promise<T>) => run(userId, DoseError, (r) => job(r.doses));
+  return {
+    today: () => ask((r) => r.today()),
+    day: (date, medicationId) => ask((r) => r.day(date, medicationId)),
+    counts: (from, to, medicationId) => ask((r) => r.counts(from, to, medicationId)),
+    medications: () => ask((r) => r.medications()),
+    get: (id) => ask((r) => r.get(id)),
+    answer: (id, seen, answer) => ask((r) => r.answer(id, seen, answer)),
   };
 }
 

@@ -38,6 +38,8 @@ import {
   type Kept,
   type KeptSchedule,
 } from './store';
+import { notePlans } from './plans';
+import { dropUnsentPlans } from './unsent-plans';
 
 /** The answer of `pull_changes`. */
 export interface Download {
@@ -342,6 +344,9 @@ export function resolveConflict(
       );
     }
 
+    // The server's plans count until now. What was planned only here in the meantime doesn't.
+    for (const x of out.medications) await dropUnsentPlans(w, 'medication', x.local.id);
+    for (const x of out.schedules) await dropUnsentPlans(w, 'schedule', x.local.id);
     for (const gone of out.forget) {
       const s = await getSchedule(w, gone);
       if (s) await forget(w, s);
@@ -365,6 +370,7 @@ export function resolveConflict(
       const m = await getMedication(w, mid);
       if (m) await fitSchedules(w, ctx, m.local);
     }
+    await notePlans(w, ctx, { onlyWaiting: true });
     return 'done';
   });
 }

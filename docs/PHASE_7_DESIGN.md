@@ -1,10 +1,17 @@
 # Phase 7 — Dose tracking and history: design report, revision 2
 
-Date: 2026-12-18 · Based on commit `a32915f` · Status: **approved with all twelve recommendations. Steps 1 and 2 are done; nothing is applied to a hosted project.**
+Date: 2026-12-18 · Based on commit `a32915f` · Status: **approved with all twelve recommendations. Steps 1 to 3 are done; nothing is applied to a hosted project.**
 
 > **Step 1, 2026-12-18.** Migration `20261219120000_dose_tracking.sql` and its tests (`supabase/tests/plans-api.mjs`, `doses-api.mjs`). Tightened since the approved draft: made-up timezones such as "Mars+3", which Postgres accepts, are refused; plans sent from a phone are checked for impossible dates, repeated times, unknown weekdays and size; the time of a conflict decision is checked like any answer. All tests of rules go through the API or as the database owner in the two files above, so the planned `doses_security.sql` isn't needed. **Appendix B is the migration file itself from now on.**
 >
 > **Step 2, 2026-12-18.** The phone's database version 2 (`data/local/schema.ts`), the shared types, and `domain/doses.ts`: which doses were due, the state of unanswered ones, what may be recorded, and answers on two devices. Nothing uses it yet: no screen, sync or stored plan changes before step 3. Tests: `dose-plans` (with 300 random histories), `dose-rules`, and the upgrade stopped after every statement and killed at six points in `local-database`. Notes: "agree" is a separate outcome when both devices end on the same answer (no question, earlier answers are still recorded); a dose can be answered early only on its own day on this phone's calendar. **Appendix A is the second entry of `MIGRATIONS`.**
+>
+> **Step 3, 2026-12-18.** Every change by the user saves its plan in the same transaction. It is done in the one function all changes pass through (`data/local/repositories.ts`), which asks the database what was touched, so no operation can forget it (`data/local/plans.ts`). Doses can be recorded, corrected and taken back (`data/local/doses.ts`, contract in `data/dose-repository.ts`), and `due_doses` is brought up to date whenever doses are read. Nothing is shown or sent yet: plans and answers wait until step 4. Tests: `local-doses` (43). Notes:
+> - A schedule, its medication and the start of tracking are all read on the schedule's clock. In step 2 each used its own, which was wrong for "home time" while travelling.
+> - A decision between two versions counts from that moment; plans made only here before it are dropped.
+> - Something added and deleted before it was ever sent leaves no plan. **Still open for step 4:** a medicine with recorded doses must then be sent after all.
+> - Recording looks at what the user saw: if something else is stored by then, nothing changes.
+> - The web preview has no doses.
 
 Sections 1 to 14 are the report as approved.
 

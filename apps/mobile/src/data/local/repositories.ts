@@ -17,7 +17,10 @@ import {
   type MedicationRepository,
 } from '../medication-repository';
 import { ScheduleError, type ScheduleRepository } from '../schedule-repository';
+import { DoseError, type DoseRepository } from '../dose-repository';
 import type { LocalDatabase, Reader, Writer } from './database';
+import { createDoseRepository } from './doses';
+import { notePlans } from './plans';
 import {
   change,
   clearEntry,
@@ -38,6 +41,7 @@ import {
 export interface LocalRepositories {
   medications: MedicationRepository;
   schedules: ScheduleRepository;
+  doses: DoseRepository;
 }
 
 /** For screens: only the slots in use, in time order, as the contract says. */
@@ -50,17 +54,20 @@ export function createLocalRepositories({
   db,
   now = () => new Date(),
   newId,
+  zone,
   onSaved = () => undefined,
   onError = () => undefined,
 }: {
   db: LocalDatabase;
   now?: () => Date;
   newId: () => UUID;
+  /** The timezone this phone is in; asked of the phone if left out. */
+  zone?: () => string;
   /** After a change is safely stored: the moment to ask for a sync. */
   onSaved?: () => void;
   onError?: (kind: MedicationErrorKind, op: string) => void;
 }): LocalRepositories {
-  type Failure = typeof MedicationError | typeof ScheduleError;
+  type Failure = typeof MedicationError | typeof ScheduleError | typeof DoseError;
 
   /** Nothing is read or changed before the first download: an empty list would look like "no medicines". */
   const ready = async (r: Reader, E: Failure) => {
@@ -84,14 +91,23 @@ export function createLocalRepositories({
         return job(r);
       }),
     );
-  const write = async <T>(op: string, E: Failure, job: (w: Writer, ctx: Context) => Promise<T>) => {
+  const write = async <T>(
+    op: string,
+    E: Failure,
+    job: (w: Writer, ctx: Context) => Promise<T>,
+    { changes = true } = {},
+  ) => {
     const result = await guard(op, E, () =>
       db.write(async (w) => {
         await ready(w, E);
-        return job(w, { at: now().toISOString(), newId });
+        const ctx: Context = { at: now().toISOString(), newId, zone: zone?.() };
+        const value = await job(w, ctx);
+        // Whatever was changed, its plan is saved with it, or neither is.
+        if (changes) await notePlans(w, ctx);
+        return value;
       }),
     );
-    onSaved();
+    if (changes) onSaved();
     return result;
   };
 
@@ -247,7 +263,8 @@ export function createLocalRepositories({
       }),
   };
 
-  return { medications, schedules };
+  const doses = createDoseRepository((op, job, o) => write(`dose_${op}`, DoseError, job, o), db.ownerId);
+  return { medications, schedules, doses };
 }
 
 const pattern = (i: Omit<ScheduleInput, 'slots'>) => ({

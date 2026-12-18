@@ -302,8 +302,17 @@ describe('a damaged file', () => {
 
   test('an upgrade that fails isn’t damage either: nothing is replaced, and the next start does it', async () => {
     const old = await openLocalDatabase({ userId: ana, open: sqlite.open, migrations: MIGRATIONS.slice(0, 1) });
-    await old.write((w) => w.run("UPDATE meta SET initial_sync_at = 'x'"));
-    await createLocalRepositories({ db: old, newId: randomUUID }).medications.create(randomUUID(), INPUT);
+    // Written directly: the app's own code expects the newer file.
+    await old.write(async (w) => {
+      const id = randomUUID();
+      await w.run("UPDATE meta SET initial_sync_at = 'x'");
+      await w.run("INSERT INTO medications (id, user_id, name, created_at, updated_at, changed_at) VALUES (?, ?, 'Testalin', ?, ?, ?)", id, ana, T0, T0, T0);
+      await w.run(
+        `INSERT INTO outbox (op_id, owner_id, entity_type, entity_id, medication_id, operation, created_at, updated_at)
+         VALUES (?, ?, 'medication', ?, ?, 'CREATE', ?, ?)`,
+        id, ana, id, id, T0, T0,
+      );
+    });
     await old.close();
     const bytes = readFileSync(path(ana));
     start(async (name) => {

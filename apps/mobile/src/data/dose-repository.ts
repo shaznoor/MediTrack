@@ -1,0 +1,105 @@
+import type {
+  DoseAnswer,
+  DoseLog,
+  DoseStatusHistory,
+  ISODate,
+  PlannedOccurrence,
+  UUID,
+} from '@meditrack/types';
+
+import type { AnswerProblem, OpenState } from '../domain/doses';
+
+export type DoseErrorKind =
+  | 'not-ready'
+  | 'unavailable'
+  /** Neither recorded nor planned (any more). */
+  | 'not-found'
+  /** Another answer is stored than the one the user was looking at. */
+  | 'conflict'
+  /** The web preview keeps no doses. */
+  | 'unsupported'
+  | AnswerProblem;
+
+/** User-safe copy only. Says what can't be recorded, never what to do about a dose. */
+const MESSAGES: Record<DoseErrorKind, string> = {
+  'not-ready': 'Your medicines haven’t been loaded on this phone yet. Connect to the internet once to load them.',
+  unavailable: 'Doses aren’t available right now. Please try again later.',
+  'not-found': 'This dose is no longer planned.',
+  conflict: 'This dose was recorded somewhere else since you opened it.',
+  unsupported: 'Doses are recorded in the phone app.',
+  'not-today': 'A dose can be recorded on the day it is planned for.',
+  future: 'The time taken can’t be in the future.',
+  'too-early': 'The time taken can’t be more than a day before the planned time.',
+  'nothing-to-take-back': 'Nothing is recorded for this dose.',
+  same: 'This is already recorded.',
+  invalid: 'This couldn’t be recorded. Check the time and the note.',
+};
+
+export class DoseError extends Error {
+  readonly kind: DoseErrorKind;
+  constructor(kind: DoseErrorKind) {
+    super(MESSAGES[kind]);
+    this.name = 'DoseError';
+    this.kind = kind;
+  }
+}
+
+/** A planned dose with what was recorded, or what the time says if nothing was. */
+export interface DoseEntry extends PlannedOccurrence {
+  state: 'taken' | 'skipped' | OpenState;
+  /** Null if nobody ever answered. Its status is 'pending' if the answer was taken back. */
+  record: DoseLog | null;
+  /** Not sent yet. */
+  waiting: boolean;
+  /** Recorded differently on another device: the user has to decide. */
+  question: boolean;
+  corrected: boolean;
+}
+
+export interface DayOfDoses {
+  /** Soonest first. */
+  doses: DoseEntry[];
+  /** Medications whose schedule can't be worked out; the others are unaffected. */
+  failed: number;
+}
+
+export interface DayCounts {
+  date: ISODate;
+  taken: number;
+  skipped: number;
+  missed: number;
+}
+
+/** What the user says about a dose. The id and the moment are added where it is stored. */
+export type NewAnswer = Pick<DoseAnswer, 'status' | 'takenAt' | 'note'>;
+
+/** Days are planned dates, except `today`, which is the day on this phone's clock. */
+export interface DoseRepository {
+  /** Today's doses, and any of yesterday's that are still due. */
+  today(): Promise<DayOfDoses>;
+  /** One planned date of the past or today, for History. */
+  day(date: ISODate, medicationId?: UUID): Promise<DayOfDoses>;
+  /** Only dates with something to count. Both dates included. */
+  counts(from: ISODate, to: ISODate, medicationId?: UUID): Promise<DayCounts[]>;
+  /** Every medication with doses, deleted ones included, under its last known name. */
+  medications(): Promise<{ id: UUID; name: string }[]>;
+  /** One dose with everything ever recorded for it, oldest first. */
+  get(occurrenceId: UUID): Promise<{ dose: DoseEntry; history: DoseStatusHistory[] }>;
+  /**
+   * Records, corrects or takes back ('pending') an answer. `seen` is what the
+   * user was looking at, null for no answer: if something else is stored by now,
+   * nothing is changed and the error is 'conflict'.
+   */
+  answer(occurrenceId: UUID, seen: NewAnswer | null, answer: NewAnswer): Promise<DoseEntry>;
+}
+
+const unsupported = () => Promise.reject(new DoseError('unsupported'));
+/** For the web preview, which has no database of its own to work doses out with. */
+export const noDoses: DoseRepository = {
+  today: unsupported,
+  day: unsupported,
+  counts: unsupported,
+  medications: unsupported,
+  get: unsupported,
+  answer: unsupported,
+};

@@ -104,6 +104,13 @@ describe('the medication at that time', () => {
     ]);
   });
 
+  test('a rename made abroad is dated on the schedule’s clock', () => {
+    const home = revisions('schedule', S, [['2026-01-01 00:00', pattern({ [X]: '08:00' }, { timezone_mode: 'home' }), 1, 0, 'Asia/Kolkata']]);
+    const list = meds(['2026-01-01 00:00', medicine()], ['2026-01-02 21:45', medicine({ name: 'Forte' }), 2, 0, 'America/New_York']); // 08:15 on the 3rd at home.
+    const { doses } = due([...list, ...home], '2026-01-04 12:00', { zones: { home: 'Asia/Kolkata', device: 'America/New_York' }, after: at('2026-01-02 12:00') });
+    assert.deepEqual(doses.map((d) => `${d.scheduledLocalDate.slice(5)} ${d.medicationName}`), ['01-03 Testalin', '01-04 Forte']);
+  });
+
   test('B1: extending an ended medication adds nothing to the past', () => {
     const list = meds(['2026-01-01 00:00', medicine({ end_date: '2026-01-03' })], ['2026-01-10 12:00', medicine({ end_date: '2026-01-31' })]);
     assert.equal(days(due([...list, ...daily], '2026-01-12 12:00')), '01-01 08:00, 01-02 08:00, 01-03 08:00, 01-11 08:00, 01-12 08:00');

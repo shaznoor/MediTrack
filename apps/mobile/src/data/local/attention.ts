@@ -20,6 +20,7 @@ import {
   type Context,
   type Conflict,
 } from './store';
+import { dropUnsentPlans } from './unsent-plans';
 
 export type Entity = 'medication' | 'schedule';
 
@@ -146,6 +147,7 @@ export const discardRefused = (
   db.write(async (w) => {
     const r = entity === 'medication' ? await getMedication(w, id) : await getSchedule(w, id);
     if (r?.entry?.state !== 'failed') return;
+    await dropUnsentPlans(w, r.entity, r.local.id);
     if (r.base) {
       const { base } = r;
       await clearEntry(w, r);

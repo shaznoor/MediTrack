@@ -20,12 +20,17 @@ import {
 import { medicationFromRow, type MedicationRow } from '../medication-repository';
 import { scheduleFromRow, type ScheduleRow, type SlotRow } from '../schedule-repository';
 import type { Reader, SqlValue, Writer } from './database';
+import { dropUnsentPlans } from './unsent-plans';
 
 export interface Context {
   /** This phone's time, as ISO text. One value for a whole change. */
   at: string;
   newId: () => UUID;
+  /** The timezone this phone is in, if it isn't to be asked for. */
+  zone?: string;
 }
+
+export type EntryStateRow = EntryState;
 
 /** A record as stored. `revision` rises with every change; screens see it as `version`. */
 export type Kept = KeptMedication | KeptSchedule;
@@ -166,7 +171,7 @@ export async function getConflict<T = Medication | ScheduleWithSlots>(
 
 // ---- Writing ------------------------------------------------------------------
 
-const upsert = (db: Writer, table: string, key: string, row: Record<string, SqlValue>) => {
+export const upsert = (db: Writer, table: string, key: string, row: Record<string, SqlValue>) => {
   const names = Object.keys(row);
   return db.run(
     `INSERT INTO ${table} (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})
@@ -270,6 +275,7 @@ export async function clearEntry(db: Writer, r: Kept): Promise<void> {
 /** Removes a record the server never heard of. */
 export async function forget(db: Writer, r: Kept): Promise<void> {
   await clearEntry(db, r);
+  await dropUnsentPlans(db, r.entity, r.local.id);
   if (r.entity === 'schedule') {
     await db.run('DELETE FROM schedule_slots WHERE schedule_id = ?', r.local.id);
     await db.run('DELETE FROM medication_schedules WHERE id = ?', r.local.id);
