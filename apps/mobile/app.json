@@ -16,6 +16,7 @@
     },
     "android": {
       "package": "com.meditrack.app",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#227a70",
         "foregroundImage": "./assets/android-icon-foreground.png",

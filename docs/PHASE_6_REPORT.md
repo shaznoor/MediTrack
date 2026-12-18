@@ -1,6 +1,6 @@
 # MediTrack — Phase 6 Report (Offline Database and Sync)
 
-Date: 2026-12-18 · Status: **code complete. Automated tests pass. Main flows checked on the Android phone in Expo Go.** Checks of the installed app (update, reboot, backup, killing it during an upload) need the third Android build. Anything on iOS needs an iPhone. Closing Phase 6 without them is the owner's decision.
+Date: 2026-12-18 · Status: **code-complete, accepted by the owner. Every priority test that was run on the installed Android build passed.** Production readiness is still open: see the items marked BLOCKED or NOT TESTED, and iOS.
 
 Designs: [Gate 1](PHASE_6_DESIGN.md) and [Gate 2](PHASE_6_GATE2_DESIGN.md), both approved. Commits `ec2dff8` … `827bbf7` (11), all pushed. Per-step notes are at the top of the Gate 2 design.
 
@@ -8,9 +8,11 @@ Designs: [Gate 1](PHASE_6_DESIGN.md) and [Gate 2](PHASE_6_GATE2_DESIGN.md), both
 
 | Group | Items |
 | --- | --- |
-| Verified on the Android phone (POCO C71, Expo Go, `meditrack-dev`, fictional data) | Offline start stays signed in, with stored profile and reminders · first download · offline add, pause, resume and delete, kept across app restarts · upload on reconnecting, within seconds, dated from when the change was made · a real two-device conflict noticed, shown and combined · "Offline" and "N changes waiting" messages · the saved-on-this-phone message · Settings Sync section |
-| Verified by automated tests only | Upgrades of the local file · a damaged file rescued · sign-out choices and account switching · refused changes (retry, discard) · every conflict kind · deleted-elsewhere conflicts · ordering of uploads · lost answers from the server · 500-row pulls · random sequences of changes on two devices |
-| Not verified anywhere | Updating an installed app · phone reboot offline · killing the app during an upload on a phone · Android backup on a real build · anything on iOS · 500 medications on a phone |
+| Passed on the installed Android build (POCO C71, third cloud build, `meditrack-dev`, fictional data) | Update over the old app, offline · expired sign-in · first download · offline changes · phone restart offline · app killed during an upload · force stop · account separation and kept changes · reminders offline with the app closed, and tapping them · backup refused |
+| Passed earlier, in Expo Go only | A real conflict noticed and combined (step 8) |
+| Automated tests only | The other conflict choices · refused changes · a damaged file · random changes on two devices |
+| BLOCKED | Leaked password protection (Supabase dashboard) · all iOS checks |
+| NOT TESTED on a phone | Conflict choices other than combining · refused changes · 500 medicines · a night locked and unplugged |
 | Out of scope, not built | Dose tracking and history (Phase 7) · background sync · push · caregiver sharing · server reminders |
 
 ## 2. How it works
@@ -44,55 +46,84 @@ Designs: [Gate 1](PHASE_6_DESIGN.md) and [Gate 2](PHASE_6_GATE2_DESIGN.md), both
 
 ## 4. Automated tests
 
-Run on 2026-12-18 after the last commit.
+Run again in full on 2026-12-18, on commit `68ad2ad` plus `allowBackup: false` in `app.json`. That is the code of the third build. The `app.json` change was not committed at the time of writing.
 
 | Check | Where it runs | Result |
 | --- | --- | --- |
-| `pnpm turbo typecheck lint test` | Desktop (Node SQLite and Jest) | 14/14 tasks pass. Jest has 126 tests, including 30 offline tests with real account files and the engine |
-| `node supabase/tests/run-local.mjs` | Local Supabase in Docker | 184 database checks pass |
-| `pnpm --filter @meditrack/mobile test:sync` | Disposable local server, real HTTP | 33 pass, including the random two-device test |
-| Web build, Android and iOS exports | Desktop | Pass |
-| `npx expo-doctor` | Desktop | 19/20. The one failure is 6 packages with newer Expo patch releases, unchanged since Phase 5 |
-| Supabase advisors on `meditrack-dev` | Hosted | Nothing new. Remaining: anonymous sign-ins (by design), leaked password protection off, and three performance notes (one foreign key without an index, two unused indexes) |
-
-Desktop SQLite, disposable server and phone results are reported separately and never combined.
+| `pnpm turbo typecheck lint test --force` | Desktop (Node SQLite and Jest) | PASS: 14/14 tasks, 212 Node tests, 126 Jest tests |
+| `node supabase/tests/run-local.mjs` | Local Postgres in Docker | PASS: 184 checks |
+| `pnpm --filter @meditrack/mobile test:sync` | Disposable local server, real HTTP | PASS: 33 |
+| Web build, Android and iOS exports | Desktop | PASS |
+| `npx expo-doctor` | Desktop | 19/20. Six packages have newer Expo patch releases; not updated |
+| Supabase advisors on `meditrack-dev` | Hosted | No new kind of warning. Open: leaked password protection; guest access (by design); one foreign key without an index and two unused indexes (information only) |
 
 ## 5. Security review
 
 - No service-role key or other secret in app code. The local database holds no passwords or sign-in tokens; the session is in SecureStore.
-- Logs contain event names and error kinds only, never medication names, doses, emails or tokens.
-- The server checks every write against the signed-in user. The app refuses to use a session whose user differs from the open account.
-- **Not production-ready storage.** The database file is not encrypted beyond the phone's own encryption. Android backup is still on: the design recommends turning it off in `app.json`, and that change still needs your approval. iOS places the file where backups will include it. See design section 12.
+- Logs contain event names, error kinds and counts only.
+- The server checks every write against the signed-in user. The app refuses to use a session whose user differs from the open account. Account separation passed on the phone (section 6).
+- **Android backup is off** (`allowBackup: false`). In the installed build the system flag is gone, and Android's backup tool answers "Backup is not allowed".
+- **Still open:**
+  - **Phone-to-phone transfer (Android 12 and later).** `allowBackup` may not stop a direct transfer to a new phone. The rules from `expo-secure-store` leave out the database and the session, but include the app's other preferences, where scheduled reminders are kept (with medicine names, if the user shows them). Read from the rules, not tried. Closing it needs a small config plugin.
+  - **Encryption.** The database file has only the phone's own encryption.
+  - **iOS backup.** The file is expected in iCloud and computer backups.
+  - **Leaked password protection** is off.
 
-## 6. Device test plan
+## 6. Tests on the installed Android build
 
-Done on the POCO C71 in Expo Go: P2 (offline start), P3 in part (add, pause, resume, delete), P4 (app restarts only), P5, P7 (one conflict, combined).
+POCO C71, 2026-12-18, build `7089f205` (0.1.0). Airplane mode was switched over USB with the owner's permission. The owner did the restart and every sign-in and sign-out.
 
-**Android, needs the third build:**
+### Priority tests
 
-| # | Check | Expected |
-| --- | --- | --- |
-| P1 | Run the local database tests on the phone (development-only button) | All pass |
-| P2b | Airplane mode until the sign-in token has expired, then kill and reopen | Still signed in, reminders listed |
-| P3b | Offline: edit, archive, restore, edit a schedule | Saved, reminders follow, all upload once on reconnecting |
-| P4b | Restart the phone while offline | Everything still there, reminders return after unlock |
-| P6 | Kill the app during an upload, reopen | No duplicate, nothing lost |
-| P7b | Conflicts: keep mine, keep theirs, deleted on the other device, schedule changed on both | Each works; a deletion asks again |
-| P7c | A refused change (e.g. a medicine deleted on the server) | Shown in Settings; Try again and Discard work |
-| P8 | Install an update over the current build | Data and reminders survive the first start, online **and** offline |
-| P9 | Sign out with waiting changes, sign in as someone else, return | Warning shown; each account sees only its own data; waiting changes are kept |
-| P10 | 500 fictional medications | Open, save and sync stay usable; record the times |
-| P11 | Phase 5 leftovers B12, B13, B18, B24 and A3, A8–A12 | As in the Phase 5 report |
-| P12 | Android backup (`adb backup` or a device transfer) | The database file is not included |
-| P13 | Light and dark theme on the conflict screen and Sync section | Readable, buttons equal |
+| # | Test | Result | What happened |
+| --- | --- | --- | --- |
+| P12 | Android backup | **PASS** | See section 5. Phone-to-phone transfer: NOT TESTED |
+| P8, B18 | Update over the Phase 5 build, first start offline | **PASS** | Still signed in. 167 reminders before, after installing and after opening. The old build stored no medicines on the phone, so this one start shows "Can't connect right now… Reminders already set on this phone will still arrive." |
+| P8 | Same, after reconnecting | **PASS** | Opened by itself after about 40 s. All medicines arrived; 200 reminders (the limit), no duplicates |
+| P2 | Sign-in token expired (two days) | **PASS** | No sign-in asked for; renewed when online. This start had no local medicines yet. With local medicines on the installed build: NOT TESTED |
+| P3 | Offline: edit, pause, resume, archive, add, delete | **PASS** | Reminders followed at once. Not tried offline on this build: restore, editing a schedule's times |
+| P4 | Restart the phone offline with 6 changes waiting | **PASS** | Without opening the app, the same 200 reminders were set again about 70 s after start. All 6 changes were still waiting |
+| P5 | Reconnect | **PASS** | Each change arrived once. A resume was dated from the tap, not the upload |
+| P6 | Kill the app during an upload | **PASS** | Fourth attempt hit the moment: the server saved the first change, the app never got the answer. It still listed 6; after reconnecting it recognised the first and sent the other 5 once each. The first three attempts were killed before anything was sent; nothing was lost |
+| B23 | Force stop, then reopen | **PASS** | Android drops the reminders (known); opening the app set all 200 again |
+| P9 | Guest signs out offline with a change waiting | **PASS** | 200 reminders cancelled |
+| P9 | Another person signs in on the same phone | **PASS** | No medicines or reminders from the guest |
+| P9 | Sign out keeping an unsynced change; a guest uses the phone; the owner returns | **PASS** | The guest saw nothing. The welcome screen says changes are kept, not whose. On return the change was there and uploaded once; the guest's medicine was not visible |
+| P9 | Sign out with everything synced, sign in again | **PASS** | Medicine and all 31 reminders returned |
+| B14, B22 | Reminder offline with the app closed | **PASS** | Shown within a second, no medicine name |
+| B8 | Tap it | **PASS** | Opened that medicine, offline |
+| B13 | Tap a reminder of a deleted medicine | **PASS** | "Medication not found", with a way back. This confirms the Phase 5 fix F12. Its later reminders did not arrive |
 
-**iOS, needs an iPhone and an Apple Developer account:**
+The removal of a guest's file at sign-out can't be seen in a release build; automated tests cover it. After the restart the app was opened before the next reminder was due, so delivery without opening it after a restart rests on the restored alarms here and on the Phase 5 result.
 
-| # | Check | Expected |
-| --- | --- | --- |
-| I1 | P2–P9 | Same as Android |
-| I2 | Offline start after the phone was locked all night | Signed in, reminders intact |
-| I3 | iCloud or computer backup | Record whether the database is included. It is expected to be, until a native exclusion is added |
+### Other tests
+
+| # | Test | Result | Reason |
+| --- | --- | --- | --- |
+| P13 | Light and dark: Sync section | **PASS** | Readable in both |
+| P13 | Light and dark: conflict screen | **NOT TESTED** | Needs a conflict |
+| P7 | Conflict: combine both versions | **PASS in Expo Go** (17 December) | Not repeated on this build |
+| P7b | Conflict: keep mine, keep theirs, deleted elsewhere, schedule changed on both | **NOT TESTED** | Needs writes to `meditrack-dev`; skipped by the owner. Automated tests pass |
+| P7c | A change the server refuses | **NOT TESTED** | No ordinary action causes one. Automated tests pass |
+| P10 | 500 medicines | **NOT TESTED** | Needs bulk test data, which `meditrack-dev` may not be used for |
+| P1 | Database tests run on the phone itself | **NOT TESTED** | The development-only button was not built |
+| B12 | Signed out, tap an old reminder | **NOT TESTED** | Signing out removes shown reminders; none was on screen to prove it |
+| B24 | Locked and unplugged overnight | **NOT TESTED** | Needs a night. Ownerol has a 07:00 reminder ready |
+| — | Leaked password protection | **BLOCKED** | Approved, but only the owner can change it: dashboard → Authentication. It may need the Pro plan |
+
+No test failed.
+
+### iOS only, all BLOCKED (needs an iPhone and an Apple Developer account)
+
+| # | Check |
+| --- | --- |
+| I1 | The priority tests above |
+| I2 | Offline start after the phone was locked all night |
+| I3 | Whether iCloud or computer backups include the database (expected: yes), then a native exclusion |
+| I4 | Permission: allow, refuse, change in settings |
+| I5 | The limit of 64 pending reminders, with more than 50 doses in 30 days |
+| I6 | Restart, and a reminder due while the phone is off |
+| I7 | Sign in with Apple, and linking a guest to it |
 
 ## 7. Known limitations
 
@@ -101,21 +132,27 @@ Done on the POCO C71 in Expo Go: P2 (offline start), P3 in part (add, pause, res
 - Profile settings, including the home timezone, still need a connection.
 - A phone with a wrong clock can date an offline change wrongly, within the server's limits.
 - Deleted records are kept on the server; a future clean-up needs its own rule.
-- Right after an offline start, Today can show no sync line for a moment before "Offline" appears.
+- **Offline notice comes late.** If the connection drops while the app is open, "Offline" appears only after the next attempt to sync, and the first change says "Saved" without "not synced yet". The change itself is safe. Right after an offline start the line can also appear a moment late.
+- **Slow first connection.** After an offline start with an expired sign-in, the app can take about 40 s to notice the connection.
+- **Confirming an email on a computer shows a blank page** (Phase 2). The address is confirmed, but the link then tries to open the app. It needs a small "Your email is confirmed" web page.
 - The tests were written by the same assistant as the design. An outside review of sync and sign-out is worth having.
 
 ## 8. Changes outside the code
 
 - Migration `20261217120000_sync.sql` applied to `meditrack-dev` with owner approval. Data checksums unchanged.
+- Third Android cloud build, with owner approval (3 of 15 free builds this month).
+- **On 17 December the assistant changed one fictional record** (Demozolin) in `meditrack-dev` directly, through a writable connector, to create a conflict. It was reported then, but approval wasn't asked for first, as it should have been. Nothing else was written that way.
+- Test data left on `meditrack-dev`, all fictional: two guests that can no longer be opened, with their medicines; the owner's new test account with Ownerol; guest "Sam" in Expo Go with Demozolin.
+- Phone settings from Phase 5 restored and read back: ringer on vibrate, "Pop on screen" on, sensitive lock-screen notifications on, airplane mode off.
 - `expo-network` 58.0.6 added (approved).
-- Fictional test data on `meditrack-dev`: guest "Sam" with Demozolin. Offlinol was created and deleted.
-- Phone settings changed for Phase 5 testing are still to be restored (sensitive notifications, the channel, the ringer).
 
-## 9. Decisions for the owner
+## 9. Open before production
 
-1. Accept Phase 6 now, or after the installed-build checks.
-2. Approve the third Android cloud build (about 20 minutes; 2 of 15 free builds used this month).
-3. Approve turning Android backup off in `app.json` (recommended).
-4. Turn on leaked password protection in Supabase Auth (recommended).
+1. Leaked password protection (owner, dashboard).
+2. Phone-to-phone transfer of reminder data on Android.
+3. Encrypting the local database: decide.
+4. iOS: every check in section 6, and the backup exclusion.
+5. The conflict choices on a phone, and the overnight test.
+6. The three points marked in bold in section 7.
 
 Phase 7 has not been started.
