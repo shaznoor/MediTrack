@@ -401,7 +401,7 @@ describe('trouble', () => {
     const [x, y, z] = [await a.add({ name: 'X' }), await a.add({ name: 'Y' }), await a.add({ name: 'Z' })];
     const broken = new Set(['X']);
     a.network = ({ body, go }) =>
-      body && broken.has(JSON.parse(body).name) ? new Response('{"code":"XX000"}', { status: 503 }) : go();
+      body && broken.has(JSON.parse(body).p_record?.name) ? new Response('{"code":"XX000"}', { status: 503 }) : go();
     let status = await a.sync();
     assert.deepEqual([status.state, status.waiting, status.stopped], ['RETRY_PENDING', 1, 'server']);
     assert.ok(!onServer(x.id) && onServer(y.id) && onServer(z.id));
@@ -469,7 +469,7 @@ describe('trouble', () => {
   test('several requests at once make one run, and one more after it', async () => {
     a.calls.length = 0;
     await Promise.all([1, 2, 3, 4, 5].map(() => a.engine.request()));
-    assert.deepEqual(a.calls, ['POST pull_changes']);
+    assert.deepEqual(a.calls, ['POST pull_changes', 'POST pull_dose_changes']);
     const first = a.engine.request();
     await new Promise((done) => setTimeout(done, 5));
     const m = await a.add();

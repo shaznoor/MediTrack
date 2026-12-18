@@ -284,13 +284,26 @@ export async function forget(db: Writer, r: Kept): Promise<void> {
   }
 }
 
+/** Doses of this medication were recorded, and the server has none of it yet. */
+export const hasUnsentAnswers = async (r: Reader, medicationId: UUID): Promise<boolean> =>
+  (await r.get('SELECT 1 FROM dose_logs WHERE medication_id = ? AND version IS NULL LIMIT 1', medicationId)) !== null;
+
 /** `nextEntry` with the rules that belong to the record. */
 const next = (r: Kept) =>
   r.entity === 'medication' ? nextEntry(r, medicationRules) : nextEntry(r, scheduleRules);
 
 /** Saves the record and works out its outbox entry. Returns false if nothing was left to keep. */
 export async function save(db: Writer, ctx: Context, r: Kept): Promise<boolean> {
-  const operation = next(r);
+  let operation = next(r);
+  // Deleted before the server ever had it. Its recorded doses need it there, so it is sent first and deleted then.
+  if (
+    (operation === 'forget' || operation === 'nothing') &&
+    r.entity === 'medication' &&
+    !r.base &&
+    (await hasUnsentAnswers(db, r.local.id))
+  ) {
+    operation = 'CREATE';
+  }
   if (operation === 'forget') {
     await forget(db, r);
     return false;
@@ -306,10 +319,11 @@ export async function save(db: Writer, ctx: Context, r: Kept): Promise<boolean> 
     created_at: string;
     sent_step: string;
     sent_at: string;
+    sent_plans: string | null;
     attempts: number;
     next_attempt_at: string | null;
   }>(
-    'SELECT op_id, created_at, sent_step, sent_at, attempts, next_attempt_at FROM outbox WHERE entity_type = ? AND entity_id = ?',
+    'SELECT op_id, created_at, sent_step, sent_at, sent_plans, attempts, next_attempt_at FROM outbox WHERE entity_type = ? AND entity_id = ?',
     r.entity,
     r.local.id,
   );
@@ -331,6 +345,7 @@ export async function save(db: Writer, ctx: Context, r: Kept): Promise<boolean> 
     sent_revision: sent && old ? sent.revision : null,
     sent_payload: sent && old ? JSON.stringify(sent.record) : null,
     sent_at: sent && old ? old.sent_at : null,
+    sent_plans: sent && old ? old.sent_plans : null,
     ever_sent: flag(r.entry.everSent),
     attempts: old?.attempts ?? 0,
     next_attempt_at: old?.next_attempt_at ?? null,
@@ -449,6 +464,7 @@ export async function openConflict(
     sent_revision: null,
     sent_payload: null,
     sent_at: null,
+    sent_plans: null,
     ever_sent: 1,
     last_error: 'conflict',
     created_at: old?.created_at ?? ctx.at,

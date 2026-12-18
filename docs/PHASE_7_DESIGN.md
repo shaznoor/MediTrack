@@ -12,6 +12,16 @@ Date: 2026-12-18 · Based on commit `a32915f` · Status: **approved with all twe
 > - Something added and deleted before it was ever sent leaves no plan. **Still open for step 4:** a medicine with recorded doses must then be sent after all.
 > - Recording looks at what the user saw: if something else is stored by then, nothing changes.
 > - The web preview has no doses.
+>
+> **Step 4, 2026-12-18.** Plans and answers are sent and downloaded in the existing sync run (`data/local/dose-sync.ts`, `data/sync/engine.ts`, `gateway.ts`). Medicines and schedules now go through `sync_plan_step`, with the time of the change and the plans before it. Waiting answers, their plans and the start of tracking are rescued from a damaged file. A medicine added and deleted offline is sent if doses of it were recorded. Tests: `sync-doses` (44, real requests between simulated phones), recovery in `accounts`. Notes:
+> - **This code needs the migration on the server.** Without it every change waits on the phone. No build with it before the migration is applied.
+> - Plans count as saved only when the server answers our own request. If the change is found there by reading, it may be the same one made by another phone, so the steps before it are dropped and the download brings the real ones.
+> - Differs from section 5.2: after "keep theirs", a newer answer there is accepted without asking again. After "keep mine" the question comes back, as designed.
+> - A plan starts at a time on the clock. When plans arrive or are dropped, due doses are therefore worked out again from 26 hours before, for phones in other timezones.
+> - The database layout of version 2 changed slightly (two new columns, `dose_logs` with row numbers so that it can be read around damage). No phone has it yet.
+> - A rescued dose whose place in the queue can't be read is sent as new. The server then compares it, and nothing is overwritten unasked.
+> - Limits: schedule changes made offline just before the medicine is deleted offline aren't sent separately. A phone that tracked doses for more than 30 days before its first sync may show older missed doses that other phones don't, because the server goes back 30 days. If the server is restored from a backup, a phone keeps showing a newer answer that the server lost.
+> - The question about two answers can be decided in code only; its screen comes in step 6.
 
 Sections 1 to 14 are the report as approved.
 

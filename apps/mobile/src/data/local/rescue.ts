@@ -6,11 +6,12 @@
 import type { UUID } from '@meditrack/types';
 
 import { nextEntry, medicationRules, scheduleRules } from '../../domain/sync/records';
-import type { LocalDatabase, OpenDriver, SqlDriver } from './database';
+import type { LocalDatabase, OpenDriver, SqlDriver, SqlValue } from './database';
 import {
   save,
   toMedication,
   toSchedule,
+  upsert,
   type Kept,
   type KeptMedication,
   type KeptSchedule,
@@ -68,8 +69,59 @@ async function readAround<T>(
 }
 
 interface OutboxRow {
+  entity_type: string;
   entity_id: UUID;
+  expected_version: number | null;
   ever_sent: 0 | 1;
+}
+type AnyRow = Record<string, SqlValue>;
+
+/** Answers that were never confirmed, with their dose. Confirmed ones are downloaded again. */
+async function rescueDoses(
+  driver: SqlDriver,
+  db: LocalDatabase,
+  outbox: OutboxRow[],
+  at: string,
+): Promise<RescueResult> {
+  const logs = await readAround<AnyRow>(driver, 'dose_logs');
+  const history = await readAround<AnyRow>(driver, 'dose_status_history');
+  const result: RescueResult = { rescued: 0, lost: !logs.complete || !history.complete };
+  const waiting = new Map<SqlValue, AnyRow[]>();
+  for (const h of history.rows) {
+    if (h.version === null) waiting.set(h.occurrence_id!, [...(waiting.get(h.occurrence_id!) ?? []), h]);
+  }
+  for (const [id, answers] of waiting) {
+    const log = logs.rows.find((l) => l.occurrence_id === id);
+    // An answer missing from the middle would be a different story than the one that was told.
+    if (!log || !history.complete) {
+      result.lost = true;
+      if (!log) continue;
+    }
+    const entry = outbox.find((o) => o.entity_type === 'dose' && o.entity_id === id);
+    // Unreadable: sent as new, so that the server compares. Guessing a version could overwrite another answer unasked.
+    const expected = entry?.expected_version ?? null;
+    try {
+      await db.write(async (w) => {
+        await upsert(w, 'dose_logs', 'occurrence_id', log);
+        for (const { row_id: _, ...answer } of answers) await upsert(w, 'dose_status_history', 'answer_id', answer);
+        await w.run(
+          `INSERT INTO outbox (op_id, owner_id, entity_type, entity_id, medication_id, operation, expected_version, ever_sent, created_at, updated_at)
+           VALUES (?, ?, 'dose', ?, NULL, ?, ?, 1, ?, ?)`,
+          id,
+          db.ownerId,
+          id,
+          expected === null ? 'CREATE' : 'UPDATE',
+          expected,
+          at,
+          at,
+        );
+      });
+      result.rescued++;
+    } catch {
+      result.lost = true;
+    }
+  }
+  return result;
 }
 
 export async function rescueWaitingChanges(
@@ -133,7 +185,29 @@ export async function rescueWaitingChanges(
       }
     }
 
-    const result: RescueResult = { rescued: 0, lost: unreadable };
+    // Files from before dose tracking have neither. Doses go first: a deleted medicine is kept only for them.
+    const version = await driver
+      .all<{ user_version: number }>('PRAGMA user_version', [])
+      .then(([r]) => r?.user_version ?? 2)
+      .catch(() => 2);
+    const result: RescueResult =
+      version < 2 ? { rescued: 0, lost: false } : await rescueDoses(driver, db, outbox.rows, at);
+    result.lost ||= unreadable;
+    let plans: AnyRow[] = [];
+    if (version >= 2) {
+      const read = await readAround<AnyRow>(driver, 'plan_revisions');
+      plans = read.rows.filter((p) => p.version === null);
+      result.lost ||= !read.complete;
+      const [start] = await driver
+        .all<{ at: string | null; zone: string | null }>('SELECT tracking_from AS at, tracking_zone AS zone FROM meta', [])
+        .catch(() => []);
+      // Nothing from before this is shown as missed. The server may not know it yet.
+      if (start?.at) {
+        await db.write((w) =>
+          w.run('UPDATE meta SET tracking_from = ?, tracking_zone = ? WHERE tracking_from IS NULL', start.at, start.zone),
+        );
+      }
+    }
     for (const m of medications) {
       const group: Kept[] = [
         m,
@@ -150,6 +224,16 @@ export async function rescueWaitingChanges(
           for (const r of group) {
             // One entry per record, so the record's own id does as the name of the work.
             await save(w, { at, newId: () => r.local.id }, r);
+            if (!r.entry) continue;
+            // When its changes were made. Without it they would count from now.
+            for (const { row_id: _, ...plan } of plans) {
+              if (plan.entity !== r.entity || plan.entity_id !== r.local.id) continue;
+              const names = Object.keys(plan);
+              await w.run(
+                `INSERT INTO plan_revisions (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})`,
+                ...Object.values(plan),
+              );
+            }
           }
         });
         result.rescued += waiting;

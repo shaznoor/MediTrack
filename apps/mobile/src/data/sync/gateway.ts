@@ -16,6 +16,8 @@ import {
   type MedicationRow,
 } from '../medication-repository';
 import { SCHEDULE_COLUMNS, scheduleFromRow, type ScheduleRow } from '../schedule-repository';
+import type { DoseRequest, DoseResult } from '../local/dose-sync';
+import type { PlanClaim } from '../local/plans';
 
 export type SendStep = Exclude<Step, { do: 'settle' }>;
 
@@ -44,12 +46,17 @@ export class ServerError extends Error {
 
 export interface ServerGateway {
   /** Does one step and returns the record as the server now has it. */
-  send(step: SendStep): Promise<Medication | ScheduleWithSlots>;
+  send(step: SendStep, claim: PlanClaim): Promise<Medication | ScheduleWithSlots>;
   /** Deleted records included; null if the server never had it. */
   readMedication(id: UUID): Promise<Medication | null>;
   readSchedule(id: UUID): Promise<ScheduleWithSlots | null>;
   /** The raw answer of `pull_changes`; checked where it is stored. */
   pull(since: string | null): Promise<unknown>;
+  /** Up to 50 doses; each is accepted or refused by itself. */
+  sendDoses(doses: DoseRequest[]): Promise<DoseResult[]>;
+  /** The raw answer of `pull_dose_changes`; checked where it is stored. */
+  pullDoses(after: number): Promise<unknown>;
+  startTracking(from: string, zone: string): Promise<void>;
 }
 
 export function classifyServerError(
@@ -145,89 +152,59 @@ export function createServerGateway({
     if (error) throw new ServerError(classifyServerError(error, status));
     return data;
   };
-  /** An update that matched nothing: the expected version is no longer the current one. */
-  const changed = <T>(answer: Answer<T>): T => {
-    const data = read(answer);
-    if (!data) throw new ServerError('version');
-    return data;
-  };
-
-  const updateMedication = async (id: UUID, version: number, patch: object) =>
-    medicationFromRow(
-      changed(
-        await client
-          .from('medications')
-          .update({ ...patch, version: version + 1 })
-          .eq('id', id)
-          .eq('version', version)
-          .is('deleted_at', null)
-          .select(MEDICATION_COLUMNS)
-          .maybeSingle<MedicationRow>(),
-      ),
+  /** One change with the time it was made. The server saves all of it or nothing. */
+  const change = async (step: SendStep, claim: PlanClaim, record: object) =>
+    read(
+      await client.rpc('sync_plan_step', {
+        p_entity: step.entity,
+        p_do: step.do,
+        p_expected_version: step.expectedVersion,
+        p_record: record,
+        p_changed_at: claim.at,
+        p_zone: claim.zone,
+        p_earlier: claim.earlier,
+      }),
     );
 
-  const sendMedication = async (step: SendStep & { entity: 'medication' }): Promise<Medication> => {
-    const { record: m, expectedVersion } = step;
-    const columns = { ...toMedicationColumns(m), color: m.color, icon: m.icon };
-    if (expectedVersion === null) {
-      const answer = await client
-        .from('medications')
-        .insert({ id: m.id, ...columns })
-        .select(MEDICATION_COLUMNS)
-        .single<MedicationRow>();
-      return medicationFromRow(changed(answer));
-    }
-    switch (step.do) {
-      case 'save':
-        return updateMedication(m.id, expectedVersion, { ...columns, is_active: m.isActive });
-      case 'archive':
-        return updateMedication(m.id, expectedVersion, { is_active: false });
-      case 'delete':
-        // The server puts its own time here.
-        return updateMedication(m.id, expectedVersion, { deleted_at: m.deletedAt });
-    }
+  const sendMedication = async (step: SendStep & { entity: 'medication' }, claim: PlanClaim): Promise<Medication> => {
+    const { record: m } = step;
+    const record = { id: m.id, ...toMedicationColumns(m), color: m.color, icon: m.icon, is_active: m.isActive };
+    return medicationFromRow((await change(step, claim, record)) as MedicationRow);
   };
 
   const sendSchedule = async (
     step: SendStep & { entity: 'schedule' },
+    claim: PlanClaim,
   ): Promise<ScheduleWithSlots> => {
     const { record: s } = step;
-    if (step.do === 'delete') {
-      const answer = await client
-        .from('medication_schedules')
-        .update({ deleted_at: s.deletedAt, version: step.expectedVersion + 1 })
-        .eq('id', s.id)
-        .eq('version', step.expectedVersion)
-        .is('deleted_at', null)
-        .select(SCHEDULE_COLUMNS)
-        .maybeSingle<ScheduleRow>();
-      return scheduleFromRow(changed(answer));
-    }
-    const answer = await client.rpc('sync_medication_schedule', {
-      p_id: s.id,
-      p_medication_id: s.medicationId,
-      p_expected_version: step.expectedVersion,
-      p_frequency_type: s.frequencyType,
-      p_interval_days: s.intervalDays,
-      p_days_of_week: s.daysOfWeek,
-      p_timezone_mode: s.timezoneMode,
-      p_timezone: s.timezone,
-      p_start_date: s.startDate,
-      p_end_date: s.endDate,
-      p_is_active: s.isActive,
-      p_effective_from: step.changed.schedule,
-      p_slots: currentSlots(s).map((x) => ({
-        id: x.id,
-        local_time: x.localTime,
-        label: x.label,
-        effective_from: step.changed.slots[x.id] ?? null,
-      })),
-    });
-    return scheduleFromRow(changed(answer) as ScheduleRow);
+    const record =
+      step.do === 'delete'
+        ? { id: s.id }
+        : {
+            id: s.id,
+            medication_id: s.medicationId,
+            frequency_type: s.frequencyType,
+            interval_days: s.intervalDays,
+            days_of_week: s.daysOfWeek,
+            timezone_mode: s.timezoneMode,
+            timezone: s.timezone,
+            start_date: s.startDate,
+            end_date: s.endDate,
+            is_active: s.isActive,
+            effective_from: step.changed.schedule,
+            slots: currentSlots(s).map((x) => ({
+              id: x.id,
+              local_time: x.localTime,
+              label: x.label,
+              effective_from: step.changed.slots[x.id] ?? null,
+            })),
+          };
+    return scheduleFromRow((await change(step, claim, record)) as ScheduleRow);
   };
 
   return {
-    send: (step) => (step.entity === 'medication' ? sendMedication(step) : sendSchedule(step)),
+    send: (step, claim) =>
+      step.entity === 'medication' ? sendMedication(step, claim) : sendSchedule(step, claim),
     async readMedication(id) {
       const row = read(
         await client
@@ -249,5 +226,10 @@ export function createServerGateway({
       return row && scheduleFromRow(row);
     },
     pull: async (since) => read(await client.rpc('pull_changes', since ? { p_since: since } : {})),
+    sendDoses: async (doses) => read(await client.rpc('sync_doses', { p_doses: doses })) as DoseResult[],
+    pullDoses: async (after) => read(await client.rpc('pull_dose_changes', { p_after: after })),
+    startTracking: async (from, zone) => {
+      read(await client.rpc('start_dose_tracking', { p_at: from, p_zone: zone }));
+    },
   };
 }

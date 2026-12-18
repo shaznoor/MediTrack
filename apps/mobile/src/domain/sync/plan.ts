@@ -20,6 +20,8 @@ export interface MedicationGroup {
   medication: Tracked<Medication>;
   /** The current schedule and any deleted ones still waiting. */
   schedules: Tracked<ScheduleWithSlots>[];
+  /** Doses of it were recorded that the server doesn't have. */
+  hasAnswers?: boolean;
 }
 
 export type Step =
@@ -46,12 +48,16 @@ type Any = Tracked<Medication> | Tracked<ScheduleWithSlots>;
 const isBlocked = ({ entry }: Any) => entry?.state === 'conflict' || entry?.state === 'failed';
 
 /** Null = nothing to send now, because all is sent or the rest waits for the user. */
-export function nextStep({ medication, schedules }: MedicationGroup): Step | null {
+export function nextStep({ medication, schedules, hasAnswers = false }: MedicationGroup): Step | null {
   const { local, base } = medication;
   if (isBlocked(medication)) return null;
   if (medication.entry?.sent) return { do: 'settle', entity: 'medication', id: local.id };
 
   if (local.deletedAt) {
+    // Its recorded doses can only be kept if the server has had it.
+    if (!base && hasAnswers) {
+      return { do: 'save', entity: 'medication', expectedVersion: null, record: { ...local, deletedAt: null, isActive: true } };
+    }
     // The server deletes the schedules with it, so nothing else is sent.
     if (!base || base.deletedAt) return null;
     return { do: 'delete', entity: 'medication', expectedVersion: base.version, record: local };

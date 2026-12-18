@@ -9,6 +9,13 @@ import { retryDelay, syncState, type SyncFacts, type SyncState } from '../../dom
 import { applyDownload, DownloadError } from '../local/apply';
 import type { LocalDatabase } from '../local/database';
 import {
+  applyDoseChanges,
+  dosePosition,
+  dosesWaiting,
+  takeDoseResults,
+  takeDoses,
+} from '../local/dose-sync';
+import {
   attemptsOf,
   giveBack,
   noteSynced,
@@ -21,6 +28,7 @@ import {
   type ServerView,
   type Ticket,
 } from '../local/outbox';
+import type { PlanClaim } from '../local/plans';
 import type { Context } from '../local/store';
 import { ServerError, type ServerGateway } from './gateway';
 
@@ -130,9 +138,12 @@ export function createSyncEngine({
         const at = ignoreWaits && round === 1 ? null : now().toISOString();
         changed = (await push(ask, await waitingMedications(db, at))) || changed;
         changed = (await pull(ask)) || changed;
+        // After their medicines. The plan history comes last, with everything sent just now in it.
+        changed = (await pushDoses(ask, at)) || changed;
+        changed = (await pullDoses(ask)) || changed;
         // An answer or a download can free more work, such as a pause after an archive.
         const more = await waitingMedications(db, now().toISOString());
-        if (more.length === 0) break;
+        if (more.length === 0 && (await dosesWaiting(db, now().toISOString())) === 0) break;
         // Something doesn't move although nothing failed: slow down instead of asking on and on.
         if (round === MAX_ROUNDS) throw new Stop('server');
       }
@@ -164,8 +175,8 @@ export function createSyncEngine({
         checkOpen();
         const next = await takeStep(db, id, context());
         if (!next) break;
-        const { step, ticket } = next;
-        const result = await attempt(ask, step.do === 'settle' ? null : step, ticket);
+        const { step, claim, ticket } = next;
+        const result = await attempt(ask, step.do === 'settle' ? null : { step, claim: claim! }, ticket);
         if (result === 'done') {
           changed = true;
           troubles = 0;
@@ -184,15 +195,15 @@ export function createSyncEngine({
   /** One request and its answer. 'wait' = nothing more for this medication before the next download. */
   async function attempt(
     ask: Ask,
-    step: SendStep | null,
+    send: { step: SendStep; claim: PlanClaim } | null,
     t: Ticket,
   ): Promise<'done' | 'wait' | 'trouble'> {
     let refused = false;
     try {
       let view: ServerView;
-      if (step) {
+      if (send) {
         try {
-          view = { record: await ask((g) => g.send(step)) };
+          view = { record: await ask((g) => g.send(send.step, send.claim)), own: true };
         } catch (e) {
           if (!(e instanceof ServerError) || e.kind !== 'version') throw e;
           refused = true;
@@ -278,14 +289,56 @@ export function createSyncEngine({
 
   async function pull(ask: Ask): Promise<boolean> {
     const since = await pullPosition(db, now().toISOString());
-    let data: unknown;
+    const data = await orStop(ask((g) => g.pull(since)));
+    return (await applyDownload(db, data, context())).changed;
+  }
+
+  /** Trouble with the server as a whole, as none of these requests is about one record. */
+  const orStop = async <T>(request: Promise<T>): Promise<T> => {
     try {
-      data = await ask((g) => g.pull(since));
+      return await request;
     } catch (e) {
       if (!(e instanceof ServerError)) throw e;
       throw new Stop(e.kind === 'offline' || e.kind === 'auth' ? e.kind : 'server');
     }
-    return (await applyDownload(db, data, context())).changed;
+  };
+
+  /**
+   * Nothing is noted as "on its way": every answer has its own id, so after a
+   * lost response the same ones are sent again and the server adds nothing.
+   */
+  async function pushDoses(ask: Ask, at: string | null): Promise<boolean> {
+    const seen = new Map<UUID, number>();
+    let changed = false;
+    for (;;) {
+      checkOpen();
+      // Answered again during the upload: its newer answers may go too, but not on and on.
+      const enough = new Set([...seen].filter(([, n]) => n >= 3).map(([id]) => id));
+      const doses = await takeDoses(db, at, enough);
+      if (doses.length === 0) return changed;
+      const results = await orStop(ask((g) => g.sendDoses(doses)));
+      const { refused } = await takeDoseResults(db, results, context(), random());
+      if (refused > 0) report('sync_refused', { kind: 'invalid', entity: 'dose' });
+      for (const { result, occurrence_id: id } of results) {
+        seen.set(id, result === 'refused' ? Infinity : (seen.get(id) ?? 0) + 1);
+      }
+      changed = true;
+    }
+  }
+
+  /** Page after page. Each is stored with its position, so an interruption costs one page at most. */
+  async function pullDoses(ask: Ask): Promise<boolean> {
+    let changed = false;
+    for (;;) {
+      checkOpen();
+      const after = await dosePosition(db);
+      const page = await applyDoseChanges(db, await orStop(ask((g) => g.pullDoses(after))), context());
+      changed ||= page.changed;
+      if (page.more) continue;
+      const { tell } = page;
+      if (tell) await orStop(ask((g) => g.startTracking(tell.from, tell.zone)));
+      return changed;
+    }
   }
 
   // ---- Runs, one at a time --------------------------------------------------------

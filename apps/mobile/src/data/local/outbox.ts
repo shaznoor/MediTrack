@@ -8,11 +8,14 @@ import { judge, judgeAfterArchive, wasArchived } from '../../domain/sync/judge';
 import { nextStep, type Step } from '../../domain/sync/plan';
 import { medicationRules, scheduleRules } from '../../domain/sync/records';
 import type { SyncFacts } from '../../domain/sync/status';
-import type { LocalDatabase } from './database';
+import type { LocalDatabase, Writer } from './database';
+import { claimFor, notePlansSent, type PlanClaim } from './plans';
+import { dropPlans } from './unsent-plans';
 import {
   follow,
   getMedication,
   getSchedule,
+  hasUnsentAnswers,
   save,
   schedulesOf,
   type Context,
@@ -51,26 +54,30 @@ export function takeStep(
   db: LocalDatabase,
   medicationId: UUID,
   ctx: Context,
-): Promise<{ step: Step; ticket: Ticket } | null> {
+): Promise<{ step: Step; claim: PlanClaim | null; ticket: Ticket } | null> {
   return db.write(async (w) => {
     const medication = await getMedication(w, medicationId);
     if (!medication) return null;
     const schedules = await schedulesOf(w, medicationId);
-    const step = nextStep({ medication, schedules });
+    const step = nextStep({ medication, schedules, hasAnswers: await hasUnsentAnswers(w, medicationId) });
     if (!step) return null;
     const id = step.do === 'settle' ? step.id : step.record.id;
     const r: Kept =
       step.entity === 'medication' ? medication : schedules.find((s) => s.local.id === id)!;
     if (!r.entry) await save(w, ctx, r);
+    let claim: PlanClaim | null = null;
     if (step.do !== 'settle') {
+      const plans = await claimFor(w, ctx, r, step.record);
+      claim = plans.claim;
       await w.run(
         `UPDATE outbox SET state = 'in_flight', expected_version = ?, sent_step = ?, sent_revision = ?,
-           sent_payload = ?, sent_at = ?, ever_sent = 1, updated_at = ?
+           sent_payload = ?, sent_plans = ?, sent_at = ?, ever_sent = 1, updated_at = ?
          WHERE entity_type = ? AND entity_id = ?`,
         step.expectedVersion,
         step.do,
         r.revision,
         JSON.stringify(step.record),
+        JSON.stringify(plans.rows),
         ctx.at,
         ctx.at,
         step.entity,
@@ -82,11 +89,13 @@ export function takeStep(
       step.entity,
       id,
     );
-    return { step, ticket: { entity: step.entity, id, opId: row!.op_id, revision: row!.sent_revision } };
+    return { step, claim, ticket: { entity: step.entity, id, opId: row!.op_id, revision: row!.sent_revision } };
   });
 }
 
 export interface ServerView {
+  /** The answer to the request itself, not something read afterwards. */
+  own?: boolean;
   record: Medication | ScheduleWithSlots | null;
   /** For a medication whose archive this confirms: its schedule, read afterwards. */
   schedule?: ScheduleWithSlots | null;
@@ -118,8 +127,8 @@ export function takeAnswer(
   ctx: Context,
 ): Promise<'settled' | 'same' | 'late'> {
   return db.write(async (w) => {
-    const row = await w.get<{ op_id: string; sent_revision: number | null }>(
-      'SELECT op_id, sent_revision FROM outbox WHERE entity_type = ? AND entity_id = ?',
+    const row = await w.get<SentRow>(
+      'SELECT op_id, sent_revision, sent_plans FROM outbox WHERE entity_type = ? AND entity_id = ?',
       t.entity,
       t.id,
     );
@@ -130,6 +139,7 @@ export function takeAnswer(
       const record = server.record as Medication | null;
       const verdict = judge(m, m.revision, record, medicationRules);
       const archived = verdict.is === 'confirmed' && wasArchived(m.base, record!);
+      if (verdict.is === 'confirmed') await noteArrived(w, t, row, server.own ? record!.version : null);
       await follow(w, ctx, m, record, verdict);
       if (archived && server.schedule) {
         const s = await getSchedule(w, server.schedule.id);
@@ -144,9 +154,24 @@ export function takeAnswer(
     const s = (await getSchedule(w, t.id))!;
     const record = server.record as ScheduleWithSlots | null;
     const verdict = judge(s, s.revision, record, scheduleRules);
+    if (verdict.is === 'confirmed') await noteArrived(w, t, row, server.own ? record!.version : null);
     await follow(w, ctx, s, record, verdict);
     return verdict.is === 'unchanged' ? 'same' : 'settled';
   });
+}
+
+interface SentRow {
+  op_id: string;
+  sent_revision: number | null;
+  sent_plans: string | null;
+}
+/** `version` null = read back: it may be the same change by another device, with other plans before it. */
+async function noteArrived(w: Writer, t: Ticket, row: SentRow, version: number | null): Promise<void> {
+  if (row.sent_plans === null) return;
+  const rows = JSON.parse(row.sent_plans) as number[];
+  if (version !== null) return notePlansSent(w, t.entity, t.id, rows, version);
+  // What is in force now is right either way, and the next download brings the rest.
+  await dropPlans(w, t.entity, t.id, rows.slice(0, -1));
 }
 
 export type Failure = 'network' | 'auth' | 'unavailable' | 'unknown' | 'invalid' | 'permission';
@@ -167,7 +192,7 @@ export function giveBack(
     await w.run(
       `UPDATE outbox SET state = ?, last_error = ?, updated_at = ?,
          attempts = attempts + ?, next_attempt_at = ?
-         ${o.arrived ? '' : ', sent_step = NULL, sent_revision = NULL, sent_payload = NULL, sent_at = NULL'}
+         ${o.arrived ? '' : ', sent_step = NULL, sent_revision = NULL, sent_payload = NULL, sent_plans = NULL, sent_at = NULL'}
        WHERE entity_type = ? AND entity_id = ? AND op_id = ? AND state IN ('pending', 'in_flight')`,
       o.final ? 'failed' : 'pending',
       failure,

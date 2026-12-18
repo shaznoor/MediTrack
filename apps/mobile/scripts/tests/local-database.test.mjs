@@ -326,7 +326,7 @@ describe('upgrade to version 2: plan history and doses', () => {
   test('nothing that waits is lost or changed, column by column', async () => {
     const ids = await makeOld();
     // Opening version 1 again puts the unanswered request back, as every start does.
-    const before = raw('SELECT * FROM outbox ORDER BY op_id').map((r) => (r.state === 'in_flight' ? { ...r, state: 'pending' } : r));
+    const before = raw('SELECT * FROM outbox ORDER BY op_id').map((r) => ({ ...r, state: r.state === 'in_flight' ? 'pending' : r.state, sent_plans: null }));
     const asked = raw('SELECT * FROM conflicts');
     assert.equal(before.length, 5);
     await using(async (db) => {

@@ -21,6 +21,14 @@ export const INPUT = {
 };
 const DAILY = { frequencyType: 'daily', intervalDays: null, daysOfWeek: null, timezoneMode: 'home', startDate: '2026-01-01', endDate: null };
 
+/** All changes of medicines and schedules go through one function; the tests name them by what they do. */
+function nameOf(method, path, body) {
+  if (path !== 'sync_plan_step') return `${method} ${path}`;
+  const { p_entity: entity, p_do: action, p_expected_version: version } = JSON.parse(body);
+  if (entity === 'medication') return `${version === null ? 'POST' : 'PATCH'} medications`;
+  return action === 'save' ? 'POST sync_medication_schedule' : 'PATCH medication_schedules';
+}
+
 /**
  * `network(call)` runs around every request. `call` has `what` (for example
  * "POST medications") and `go()`, which really sends it. Throwing before or
@@ -53,7 +61,7 @@ export async function createPhone(server, userId, { random = Math.random } = {})
       });
     abort = new AbortController();
     const { signal } = abort;
-    Object.assign(phone, createLocalRepositories({ db: phone.db, now, newId: randomUUID }));
+    Object.assign(phone, createLocalRepositories({ db: phone.db, now, newId: randomUUID, zone: () => phone.zone }));
     phone.engine = createSyncEngine({
       db: phone.db,
       newId: randomUUID,
@@ -79,7 +87,7 @@ export async function createPhone(server, userId, { random = Math.random } = {})
             timeout: phone.timeout,
             fetch: async (input, init) => {
               const url = String(input).replace('/rest/v1', '');
-              const what = `${init.method} ${new URL(url).pathname.replace(/^\/(rpc\/)?/, '')}`;
+              const what = nameOf(init.method, new URL(url).pathname.replace(/^\/(rpc\/)?/, ''), init.body);
               phone.calls.push(what);
               return phone.network({ what, body: init.body, signal: init.signal, go: () => fetch(url, init) });
             },

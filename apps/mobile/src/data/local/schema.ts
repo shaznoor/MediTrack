@@ -207,7 +207,7 @@ CREATE TABLE dose_logs (
   note                 TEXT CHECK (length(note) <= 500),
   version              INTEGER CHECK (version >= 1),   -- the server's; null = never confirmed
   CHECK ((status = 'taken') = (taken_at IS NOT NULL))
-) STRICT, WITHOUT ROWID;
+) STRICT;
 CREATE INDEX doses_by_day ON dose_logs (scheduled_local_date, scheduled_at);
 CREATE INDEX doses_by_medication ON dose_logs (medication_id, scheduled_local_date);
 
@@ -224,6 +224,7 @@ CREATE TABLE dose_status_history (
   to_taken_at   TEXT,
   reason        TEXT NOT NULL CHECK (reason IN ('answer', 'correction', 'note', 'conflict')),
   not_kept      TEXT CHECK (not_kept IS NULL OR json_valid(not_kept)),
+  keep          TEXT CHECK (keep IN ('mine', 'theirs')), -- a decision about a conflict, while it waits
   note          TEXT CHECK (length(note) <= 500),    -- only while waiting
   answered_at   TEXT NOT NULL,
   made_here     INTEGER NOT NULL CHECK (made_here IN (0, 1))
@@ -278,6 +279,7 @@ CREATE TABLE outbox_2 (
                                               'unavailable','unknown')),
   created_at       TEXT NOT NULL,
   updated_at       TEXT NOT NULL,
+  sent_plans       TEXT CHECK (sent_plans IS NULL OR json_valid(sent_plans)), -- the plans that went with sent_payload
   UNIQUE (entity_type, entity_id),
   CHECK ((entity_type = 'dose') = (medication_id IS NULL)),
   CHECK ((sent_at IS NULL) = (sent_payload IS NULL)

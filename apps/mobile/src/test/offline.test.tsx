@@ -139,6 +139,12 @@ jest.mock('../data/sync/gateway', () => {
         online();
         return { user_id: userId, server_time: '2026-01-01T00:00:00+00:00', full: true, ...mockServer[userId] };
       },
+      sendDoses: async () => (online(), []),
+      pullDoses: async (after: number) => {
+        online();
+        return { user_id: userId, last: after, next: after, more: false, tracking_from: null, tracking_zone: null, items: [] };
+      },
+      startTracking: async () => online(),
     }),
   };
 });

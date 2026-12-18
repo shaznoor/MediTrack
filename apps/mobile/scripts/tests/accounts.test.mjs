@@ -275,6 +275,131 @@ describe('a damaged file', () => {
     await db.close();
   });
 
+  describe('with recorded doses', () => {
+    const { rescueWaitingChanges } = loadTs('src/data/local/rescue.ts');
+    const START = Date.parse('2026-05-01T06:00:00Z');
+    const DAY = 86_400_000;
+    /** One medicine with a schedule since 1 May, and a dose recorded on each of `days` days. None of it is sent. */
+    const withDoses = async (id, days) => {
+      const a = await withChanges(id, []);
+      let moment = START;
+      const repos = createLocalRepositories({ db: a.db, newId: randomUUID, zone: () => 'UTC', now: () => new Date(moment) });
+      const m = await repos.medications.create(randomUUID(), INPUT);
+      const slot = randomUUID();
+      const input = { frequencyType: 'daily', intervalDays: null, daysOfWeek: null, timezoneMode: 'home', startDate: '2026-05-01', endDate: null };
+      const plan = (time, expectedVersion, scheduleId) =>
+        repos.schedules.save({
+          id: scheduleId, medicationId: m.id, expectedVersion, timezone: 'UTC',
+          input: { ...input, slots: [{ slotId: expectedVersion === null ? null : slot, localTime: time, label: null }] },
+          slots: [{ id: slot, localTime: time, label: null }],
+        });
+      const s = await plan('08:00', null, randomUUID());
+      await repos.doses.today();
+      for (let day = 0; day < days; day++) {
+        moment = START + day * DAY + 4 * 3_600_000;
+        const [d] = (await repos.doses.day(new Date(moment).toISOString().slice(0, 10))).doses;
+        await repos.doses.answer(d.occurrenceId, null, { status: 'skipped', takenAt: null, note: 'private' });
+        if (day === 0) await repos.doses.answer(d.occurrenceId, { status: 'skipped', takenAt: null, note: 'private' }, { status: 'taken', takenAt: new Date(moment).toISOString(), note: null });
+      }
+      await plan('09:00', s.version, s.id);
+      return { ...a, repos, medication: m };
+    };
+    const read = (db, sql) => db.read((r) => r.all(sql)).then((rows) => rows.map((r) => ({ ...r })));
+    const rescueInto = async (id) => {
+      await restart();
+      const db = await openLocalDatabase({ userId: id, open: sqlite.open, generation: 9 });
+      return { db, result: await rescueWaitingChanges(sqlite.open, databaseFileName(id), db, T0) };
+    };
+
+    test('every answer in its order, the plans with their times, and the start of tracking', async () => {
+      const a = await withDoses(ana, 3);
+      const queries = [
+        'SELECT * FROM dose_logs ORDER BY occurrence_id',
+        'SELECT answer_id, occurrence_id, version, to_status, to_taken_at, reason, keep, note, answered_at FROM dose_status_history ORDER BY row_id',
+        'SELECT entity, entity_id, valid_from, zone, content FROM plan_revisions ORDER BY entity, row_id',
+        'SELECT tracking_from, tracking_zone FROM meta',
+        'SELECT entity_type, entity_id, operation, expected_version, state FROM outbox ORDER BY entity_id',
+      ];
+      const before = await Promise.all(queries.map((q) => read(a.db, q)));
+      assert.deepEqual([before[0].length, before[1].length], [3, 4]);
+      assert.ok(before[2].filter((x) => x.entity === 'schedule').length === 2);
+      const { db, result } = await rescueInto(ana);
+      assert.deepEqual(result, { rescued: 5, lost: false });
+      assert.deepEqual(await Promise.all(queries.map((q) => read(db, q))), before);
+      await db.close();
+    });
+
+    test('a dose whose place in the queue is gone is sent as new: the server compares, nothing is overwritten', async () => {
+      const a = await withDoses(ana, 1);
+      await a.db.write(async (w) => {
+        await w.run('UPDATE dose_logs SET version = 4');
+        await w.run("DELETE FROM outbox WHERE entity_type = 'dose'");
+      });
+      const { db } = await rescueInto(ana);
+      assert.deepEqual(await read(db, "SELECT operation, expected_version AS v FROM outbox WHERE entity_type = 'dose'"), [{ operation: 'CREATE', v: null }]);
+      await db.close();
+    });
+
+    test('confirmed doses aren’t sent again', async () => {
+      const a = await withDoses(ana, 1);
+      await a.db.write(async (w) => {
+        await w.run('UPDATE dose_logs SET version = 2');
+        await w.run('UPDATE dose_status_history SET version = row_id');
+        await w.run("DELETE FROM outbox WHERE entity_type = 'dose'");
+      });
+      const { db, result } = await rescueInto(ana);
+      assert.deepEqual(result, { rescued: 2, lost: false });
+      assert.deepEqual(await read(db, 'SELECT 1 FROM dose_logs'), []);
+      await db.close();
+    });
+
+    test('a medicine deleted before it was sent comes along, because its doses need it', async () => {
+      const a = await withDoses(ana, 2);
+      await a.repos.medications.remove(a.medication.id, (await a.repos.medications.get(a.medication.id)).version);
+      const { db, result } = await rescueInto(ana);
+      assert.equal(result.lost, false);
+      const rows = await read(db, 'SELECT entity_type AS t, operation AS op FROM outbox ORDER BY entity_type, entity_id');
+      assert.deepEqual(rows, [{ t: 'dose', op: 'CREATE' }, { t: 'dose', op: 'CREATE' }, { t: 'medication', op: 'CREATE' }]);
+      await db.close();
+    });
+
+    test('a file from before dose tracking has none, and nothing is missing', async () => {
+      const old = await openLocalDatabase({ userId: ana, open: sqlite.open, migrations: MIGRATIONS.slice(0, 1) });
+      await old.close();
+      const { db, result } = await rescueInto(ana);
+      assert.deepEqual(result, { rescued: 0, lost: false });
+      await db.close();
+    });
+
+    test('damaged in one place: it never claims more than it saved', async () => {
+      let saved = 0;
+      let told = 0;
+      for (let part = 0.1; part < 0.95; part += 0.06) {
+        const id = randomUUID();
+        await withDoses(id, 28);
+        const before = await accounts.unsent();
+        assert.equal(before, 30);
+        await restart();
+        stored.clear();
+        damage(id, part, part + 0.04);
+        const { repaired, db } = await accounts.open(id);
+        if (!repaired) continue;
+        const now = await accounts.unsent();
+        assert.equal(repaired.rescued, now);
+        if (now < before) assert.equal(repaired.lost, true, `${now} of ${before}`);
+        told += repaired.lost ? 1 : 0;
+        saved += now > 0 ? 1 : 0;
+        // Each dose came with an answer, and shows the last of them.
+        assert.deepEqual(
+          await read(db, `SELECT 1 FROM dose_logs l WHERE status IS NOT (SELECT to_status FROM dose_status_history h WHERE h.occurrence_id = l.occurrence_id ORDER BY row_id DESC LIMIT 1)`),
+          [],
+        );
+        await accounts.close();
+      }
+      assert.ok(saved >= 5 && told >= 2, `too little was tried: ${saved}, ${told}`);
+    });
+  });
+
   test('a file of another account is never rescued into this one', async () => {
     const { rescueWaitingChanges } = loadTs('src/data/local/rescue.ts');
     await withChanges(ben, ['Of Ben']);

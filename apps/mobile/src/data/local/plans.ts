@@ -9,7 +9,7 @@ import { dueDoses, medicationPlan, samePlan, schedulePlan, type TrackingStart } 
 import { effectiveTimezone, type TimezoneContext } from '../../domain/schedule';
 import type { Reader, Writer } from './database';
 import { findMedications, findSchedules, upsert, type Context, type Kept } from './store';
-import { rewindDue } from './unsent-plans';
+import { rewindDue, SHIFT } from './unsent-plans';
 
 const HOUR = 3_600_000;
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -106,6 +106,68 @@ export async function notePlans(
   }
 }
 
+/** What `sync_plan_step` is told about a change: when it was made, and the plans before it that were never sent. */
+export interface PlanClaim {
+  at: ISODateTime;
+  zone: string;
+  earlier: { at: ISODateTime; zone: string; content: object }[];
+}
+
+/**
+ * The plans that go with a step. `record` is what the server will hold, which
+ * can be less than what is stored here: an archive waits until the edit is
+ * saved. The rows are returned to be noted as sent.
+ */
+export async function claimFor(
+  r: Reader,
+  ctx: Context,
+  kept: Kept,
+  record: Kept['local'],
+): Promise<{ claim: PlanClaim; rows: number[] }> {
+  const all = await r.all<{ row_id: number; valid_from: string; zone: string; content: string }>(
+    `SELECT row_id, valid_from, zone, content FROM plan_revisions
+     WHERE entity = ? AND entity_id = ? AND version IS NULL ORDER BY row_id`,
+    kept.entity,
+    kept.local.id,
+  );
+  const plan = (x: { content: string }) => JSON.parse(x.content) as ReturnType<typeof planOf>;
+  const asPlan = (x: Kept['local'] | null) => x && planOf({ ...kept, local: x } as Kept);
+  // The first plan here may be the one the server has already.
+  const base = asPlan(kept.base);
+  const news = all.slice(base ? Math.max(0, all.findIndex((x) => !samePlan(plan(x), base))) : 0);
+  const target = asPlan(record)!;
+  const last = news.findLastIndex((x) => samePlan(plan(x), target));
+  if (last < 0) {
+    const first = news[0];
+    const zones = await zonesOf(r, ctx);
+    return { claim: { at: first?.valid_from ?? kept.local.updatedAt, zone: first?.zone ?? zones.device, earlier: [] }, rows: [] };
+  }
+  const sent = news.slice(0, last + 1);
+  return {
+    claim: {
+      at: sent[last]!.valid_from,
+      zone: sent[last]!.zone,
+      // The server takes 100. Of more than that, the oldest are left out.
+      earlier: sent.slice(0, -1).slice(-100).map((x) => ({ at: x.valid_from, zone: x.zone, content: plan(x) })),
+    },
+    rows: sent.slice(-101).map((x) => x.row_id),
+  };
+}
+
+/** The server has them now: they get the numbers it gave them, and its own copies replace them with the next download. */
+export async function notePlansSent(w: Writer, entity: Kept['entity'], id: UUID, rows: number[], version: number): Promise<void> {
+  for (const [i, row] of rows.entries()) {
+    await w.run(
+      'UPDATE OR REPLACE plan_revisions SET version = ?, part = ? WHERE row_id = ? AND entity = ? AND entity_id = ? AND version IS NULL',
+      version,
+      i === rows.length - 1 ? 0 : i + 1,
+      row,
+      entity,
+      id,
+    );
+  }
+}
+
 // ---- Tracking ---------------------------------------------------------------------
 
 /**
@@ -134,8 +196,6 @@ async function startTracking(w: Writer, ctx: Context, zones: TimezoneContext, li
 
 // ---- Due doses ----------------------------------------------------------------------
 
-/** Another timezone or a clock change can move a dose by this much. */
-const SHIFT = 26 * HOUR;
 /** How far back a new timezone matters for doses that may still be open. */
 const RECENT = 72 * HOUR;
 
