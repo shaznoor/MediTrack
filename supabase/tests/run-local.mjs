@@ -1,9 +1,11 @@
 /**
  * Runs the security tests against a disposable copy of the server, then the
- * sync tests through its API (see local-server.mjs). Never connects to a
+ * sync, plan and dose tests through its API (see local-server.mjs). Never connects to a
  * Supabase project. Needs Docker. From the repo root: node supabase/tests/run-local.mjs
  */
+import { runDoseApiTests } from './doses-api.mjs';
 import { startLocalServer } from './local-server.mjs';
+import { runPlanApiTests, seedBeforePlanHistory } from './plans-api.mjs';
 import { runSyncApiTests } from './sync-api.mjs';
 
 let server;
@@ -22,6 +24,19 @@ try {
   const synced = await runSyncApiTests(server);
   console.log(`\nsync-api.mjs\n${synced.join('\n')}`);
   passes.push(...synced);
+
+  // The checks above expect an empty database; these bring rows from before their migration.
+  server.stop();
+  let seeded;
+  server = await startLocalServer({
+    before: { 'dose_tracking.sql': (s) => (seeded = seedBeforePlanHistory(s)) },
+  });
+  await server.startApi();
+  for (const [name, run] of [['plans-api.mjs', runPlanApiTests], ['doses-api.mjs', runDoseApiTests]]) {
+    const found = await run(server, seeded);
+    console.log(`\n${name}\n${found.join('\n')}`);
+    passes.push(...found);
+  }
   console.log(`\n${passes.length} database checks passed`);
 } catch (e) {
   failed = true;

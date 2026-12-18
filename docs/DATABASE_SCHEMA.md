@@ -29,7 +29,7 @@ One row per `auth.users` row, created by a `SECURITY DEFINER` trigger on signup 
 | `timezone_mode`                     | `text`    | NOT NULL DEFAULT `'home'`, `CHECK (timezone_mode IN ('home','device'))`. See ARCHITECTURE §7.                                                   |
 | `locale`                            | `text`    | BCP-47 tag, default `'en'`.                                                                                                                     |
 | `show_med_name_on_notifications`    | `boolean` | NOT NULL DEFAULT `false` (privacy default).                                                                                                     |
-| `grace_window_minutes`              | `int`     | NOT NULL DEFAULT 120, `CHECK (1..1440)`. After this, a `pending`/`snoozed` dose becomes `missed` at reconciliation.                             |
+| `grace_window_minutes`              | `int`     | NOT NULL DEFAULT 120, `CHECK (1..1440)`. A dose without an answer counts as missed after this; calculated, never stored (§2.5).                             |
 | `app_role`                          | `text`    | NOT NULL DEFAULT `'user'`, `CHECK (app_role IN ('user','admin'))`. Admin is granted only server-side (see SECURITY.md).                         |
 | `version`, `deleted_at`, timestamps |           | Standard sync columns.                                                                                                                          |
 
@@ -111,58 +111,41 @@ One medication has at most one active schedule (partial unique index). The save 
 - `pull_changes(p_since)` returns everything the caller owns that changed, deletions included, from one snapshot.
 - Both are `SECURITY INVOKER` and callable by `authenticated` only.
 
-### 2.5 `dose_logs`
+### 2.5 Plan history and dose records (Phase 7)
 
-One row per dose occurrence (scheduled or ad-hoc). Rows are materialized by the client `domain/` expansion (§7.3 of ARCHITECTURE) and upserted idempotently.
+> Migration `20261219120000_dose_tracking.sql`. **Not applied to any hosted project yet.** It replaces the Phase 0 sketch of `dose_logs` and `dose_status_history`; the reasons are in [PHASE_7_DESIGN.md](PHASE_7_DESIGN.md). It only adds objects, including one trigger each on `medications` and `medication_schedules` that writes to `plan_revisions`.
 
-| Column                              | Type          | Constraints / notes                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`                                | `uuid`        | PK (surrogate; not the sync identity).                                                                                                                                                                                                                                                                                                                       |
-| `user_id`                           | `uuid`        | NOT NULL, FK → `profiles(id) ON DELETE CASCADE`.                                                                                                                                                                                                                                                                                                             |
-| `medication_id`                     | `uuid`        | NOT NULL, FK → `medications(id) ON DELETE RESTRICT` — dose history must survive medication soft-delete. Hard deletion is possible only through the ordered account-deletion Edge Function, which deletes `dose_logs` (and their history) **before** `medications`; a bare cascade from `profiles` must not be relied on to satisfy this RESTRICT constraint. |
-| `schedule_slot_id`                  | `uuid`        | Nullable, FK → `schedule_slots(id) ON DELETE SET NULL` (slot edits/deletes must not rewrite history).                                                                                                                                                                                                                                                        |
-| `occurrence_id`                     | `uuid`        | NOT NULL. **Stable occurrence identity** (ARCHITECTURE §5.1).                                                                                                                                                                                                                                                                                                |
-| `occurrence_kind`                   | `text`        | NOT NULL DEFAULT `'scheduled'`, `CHECK (occurrence_kind IN ('scheduled','adhoc'))`.                                                                                                                                                                                                                                                                          |
-| `scheduled_at`                      | `timestamptz` | NOT NULL — derived UTC instant for ordering/queries. **Not identity.**                                                                                                                                                                                                                                                                                       |
-| `scheduled_local_date`              | `date`        | NOT NULL snapshot.                                                                                                                                                                                                                                                                                                                                           |
-| `scheduled_local_time`              | `time`        | NOT NULL snapshot (intended wall-clock time).                                                                                                                                                                                                                                                                                                                |
-| `timezone`                          | `text`        | NOT NULL — originating/effective IANA zone at materialization, preserved forever.                                                                                                                                                                                                                                                                            |
-| `status`                            | `text`        | NOT NULL DEFAULT `'pending'`, `CHECK (status IN ('pending','taken','skipped','snoozed','missed'))`. Lifecycle in ARCHITECTURE §5.2.                                                                                                                                                                                                                          |
-| `taken_at`                          | `timestamptz` | Nullable; set when status becomes `taken` (actual intake instant, client-reported).                                                                                                                                                                                                                                                                          |
-| `notes`                             | `text`        | Nullable user note on the dose.                                                                                                                                                                                                                                                                                                                              |
-| `version`, `deleted_at`, timestamps |               | Standard.                                                                                                                                                                                                                                                                                                                                                    |
+Facts are stored, conclusions are calculated: whether a dose is due or **missed** follows from the plans that were in force and from what people recorded. "Missed" is not a value in any table.
 
-Constraints/indexes:
+| Table | Key | Holds |
+| --- | --- | --- |
+| `plan_revisions` | `(user_id, entity, entity_id, version, part)` | Every plan of a medication or schedule that was ever in force: `valid_from`, `zone` (the clock it was read from) and the complete `content`. `part` 1, 2, … are plans that were in force offline before the one that was sent, which is 0 |
+| `dose_logs` | `(user_id, occurrence_id)` | What a person recorded: `status` `taken`, `skipped` or `pending` (taken back), `taken_at`, `answered_at`, `note`. Also what was planned and the medication as it was, which never change |
+| `dose_status_history` | `(user_id, occurrence_id, version)` | One row for every version of every dose record, written by the server. For a conflict, `not_kept` holds the answers that don't stand |
+| `dose_sync_state` | `user_id` | The person's change counter, and since when doses are tracked |
 
-- `UNIQUE (user_id, occurrence_id)` — the idempotency guarantee for offline/multi-device sync. Upserts target this index (`ON CONFLICT (user_id, occurrence_id)`).
-- `(user_id, scheduled_at)`, `(user_id, status, scheduled_at)` for Today/history/adherence queries.
-- No unique constraint on `scheduled_at` (explicitly rejected — identity is `occurrence_id`).
+Rules enforced by the database:
 
-`occurrence_id` generation (scheduled; `scheduled_local_time` is always hashed as `HH:mm`, never the `HH:mm:ss` Postgres returns): UUIDv5 over `medication_id|schedule_slot_id|scheduled_local_date|scheduled_local_time` (lowercase hex, `|`-joined) under the app namespace UUID finalized in Phase 1 and recorded here by amendment. Excludes timezone/`scheduled_at` so the same intended dose is identical under either timezone mode. Ad-hoc: UUIDv4.
+- `occurrence_id` is recomputed from medication, slot, date and time (UUIDv5, `extensions.uuid_generate_v5`) and must match. `scheduled_local_time` is hashed as `HH:mm`.
+- A record starts as taken or skipped, every version is exactly one higher, and what was planned never changes.
+- `taken_at`: at most one day before the planned time, and at most 5 minutes ahead of the server, for clock differences.
+- `plan_revisions` and `dose_status_history` are never updated. Only deleting the account removes rows.
+- `schedule_slot_id` has no foreign key: a time added and removed offline never reaches the server.
 
-### 2.6 `dose_status_history` (immutable audit)
+**Functions**, callable by `authenticated` only:
 
-Append-only. One row per status transition, including creation (`from_status IS NULL → pending`). Exception to the header conventions: this table has **no** `version` or `deleted_at` — rows are immutable and are removed only by the account-deletion cascade.
+| Function | Does |
+| --- | --- |
+| `sync_plan_step(…)` | One change of a medication or schedule, with the time it was made and the plans between, or nothing. Uses `sync_medication_schedule` |
+| `sync_doses(p_doses)` | Up to 50 doses, each with its answers in order. Per dose: `saved`, `conflict` or `refused` |
+| `pull_dose_changes(p_after, p_limit)` | Plans and doses after a change number, in order, at most 500 |
+| `start_dose_tracking(p_at, p_zone)` | Notes when tracking began; the earliest phone counts |
 
-| Column               | Type          | Constraints / notes                                                       |
-| -------------------- | ------------- | ------------------------------------------------------------------------- |
-| `id`                 | `uuid`        | PK.                                                                       |
-| `user_id`            | `uuid`        | NOT NULL denormalized FK → `profiles`, cascade on account deletion only.  |
-| `dose_log_id`        | `uuid`        | NOT NULL FK → `dose_logs(id) ON DELETE CASCADE`.                          |
-| `occurrence_id`      | `uuid`        | NOT NULL denormalized (survives for export/audit queries).                |
-| `from_status`        | `text`        | Nullable; CHECK same enum as `dose_logs.status` when present.             |
-| `to_status`          | `text`        | NOT NULL, same enum.                                                      |
-| `version_before`     | `int`         | Nullable (null on creation).                                              |
-| `version_after`      | `int`         | NOT NULL.                                                                 |
-| `reason`             | `text`        | Nullable ≤ 500 chars (e.g. conflict resolution choice, correction note).  |
-| `client_mutation_id` | `uuid`        | NOT NULL — ties the history row to the outbox operation that produced it. |
-| `changed_at`         | `timestamptz` | NOT NULL — client-reported transition time.                               |
-| `created_at`         | `timestamptz` | Server receipt time.                                                      |
-| `device_id`          | `text`        | Nullable opaque per-install ID (never a hardware identifier).             |
+Writing happens in `SECURITY DEFINER` functions in the schema `private`, which the API doesn't expose. Clients have no write rights on these four tables.
 
-Constraints/indexes: `UNIQUE (user_id, client_mutation_id)` (idempotent history append on sync retry); `(dose_log_id, created_at)`. **RLS: SELECT/INSERT own rows only; UPDATE and DELETE are denied to all client roles** (no such policies exist); enforced additionally by revoking those grants. Cascading removal happens only through account deletion (§SECURITY).
+**Change numbers.** Every stored dose or plan takes the person's next number. Taking one locks the counter until the transaction ends, so a number is never visible before a lower one.
 
-Write path: a status transition updates `dose_logs` with the `version` predicate and inserts the history row — application code performs both in one repository operation; a deferred trigger validating that `version_after = version_before + 1` is a Phase 1 hardening option to evaluate against PostgREST transaction behaviour (documented risk, ROADMAP §Risks).
+**Going back** (before any dose is recorded): drop both `…_note_revision` triggers, the four functions, the four tables and the schema `private`. Nothing else was changed.
 
 ### 2.7 `device_tokens` (post-MVP reservation)
 
@@ -182,10 +165,10 @@ No MVP feature reads this table; registration code is deferred with server push.
 - `profiles.id = medications.user_id` (1:N, cascade).
 - `medications.id = medication_schedules.medication_id` (1:N, cascade).
 - `medication_schedules.id = schedule_slots.schedule_id` (1:N, cascade).
-- `medications.id = dose_logs.medication_id` (1:N, RESTRICT on hard delete; soft delete preserves history).
-- `schedule_slots.id = dose_logs.schedule_slot_id` (1:N, SET NULL — history snapshots are self-contained).
-- `dose_logs.id = dose_status_history.dose_log_id` (1:N, cascade — audit dies only with the account).
-- `profiles.id = dose_status_history.user_id / device_tokens.user_id` (denormalized ownership).
+- `(medications.id, user_id) = dose_logs.(medication_id, user_id)` (1:N). Medications are only soft-deleted, so their doses stay valid.
+- `dose_logs.schedule_slot_id`: no foreign key (§2.5).
+- `dose_logs.(user_id, occurrence_id) = dose_status_history.(user_id, occurrence_id)` (1:N, cascade — only with the account).
+- `profiles.id = plan_revisions.user_id / dose_logs.user_id / dose_sync_state.user_id / device_tokens.user_id` (cascade).
 
 Referential integrity of denormalized `user_id`s (child `user_id` must equal its medication's `user_id`, etc.) is enforced by composite FKs where practical (e.g. `(medication_id, user_id)` referencing a unique key on the parent) — to be applied in migrations wherever the parent has a suitable unique index; otherwise by RLS + repository checks, documented in the migration.
 
@@ -196,9 +179,9 @@ RLS is enabled on **every** table above. Policies (owner role = `authenticated`,
 | Table                                                         | SELECT                 | INSERT                                     | UPDATE                                                    | DELETE                                                                         |
 | ------------------------------------------------------------- | ---------------------- | ------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `profiles`                                                    | `id = auth.uid()`      | via trigger only (no direct insert policy) | `id = auth.uid()`                                         | none (account deletion function only)                                          |
-| `medications`, `schedule_slots`, `dose_logs`, `device_tokens` | `user_id = auth.uid()` | `user_id = auth.uid()` (WITH CHECK)        | `user_id = auth.uid()` (+ version predicate in app query) | `user_id = auth.uid()` (soft delete via `deleted_at`; hard delete not granted) |
+| `medications`, `schedule_slots`, `device_tokens` | `user_id = auth.uid()` | `user_id = auth.uid()` (WITH CHECK)        | `user_id = auth.uid()` (+ version predicate in app query) | `user_id = auth.uid()` (soft delete via `deleted_at`; hard delete not granted) |
 | `medication_schedules`                                        | `user_id = auth.uid()` | same                                       | same                                                      | same                                                                           |
-| `dose_status_history`                                         | `user_id = auth.uid()` | `user_id = auth.uid()`                     | **none**                                                  | **none**                                                                       |
+| `plan_revisions`, `dose_logs`, `dose_status_history`, `dose_sync_state` | `user_id = auth.uid()` | **none** | **none** | **none** |
 
 Additional rules:
 

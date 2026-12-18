@@ -18,7 +18,8 @@ const docker = (args, input) =>
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
-export async function startLocalServer() {
+/** `before`: work to do right before a migration, by the end of its file name, to see what it does with existing rows. */
+export async function startLocalServer({ before = {} } = {}) {
   const name = `meditrack-db-test-${process.pid}`;
   const api = `${name}-api`;
   const secret = randomBytes(32).toString('hex');
@@ -88,7 +89,11 @@ export async function startLocalServer() {
     }
     server.runFile('bootstrap.sql');
     server.migrations = readdirSync(join(here, '../migrations')).filter((f) => f.endsWith('.sql')).sort();
-    for (const f of server.migrations) server.runFile(`../migrations/${f}`);
+    for (const f of server.migrations) {
+      const name = Object.keys(before).find((n) => f.endsWith(n));
+      if (name) before[name](server);
+      server.runFile(`../migrations/${f}`);
+    }
     return server;
   } catch (e) {
     server.stop();
