@@ -134,7 +134,7 @@ No test failed.
 - Deleted records are kept on the server; a future clean-up needs its own rule.
 - **Offline notice comes late.** If the connection drops while the app is open, "Offline" appears only after the next attempt to sync, and the first change says "Saved" without "not synced yet". The change itself is safe. Right after an offline start the line can also appear a moment late.
 - **Slow first connection.** After an offline start with an expired sign-in, the app can take about 40 s to notice the connection.
-- **Confirming an email on a computer shows a blank page** (Phase 2). The address is confirmed, but the link then tries to open the app. It needs a small "Your email is confirmed" web page.
+- **Confirming an email on a computer shows a blank page** (Phase 2). The address is confirmed, but the link then tries to open the app. Since this report, the app explains it and leads on to signing in. The proper fix, a code instead of a link, needs our own email sender (`MANUAL_VERIFICATION.md` 1.1).
 - The tests were written by the same assistant as the design. An outside review of sync and sign-out is worth having.
 
 ## 8. Changes outside the code

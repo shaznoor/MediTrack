@@ -21,8 +21,16 @@ export const ianaTimezoneSchema = z
   .refine(isIanaTimezone, 'Enter a valid IANA timezone (e.g. Asia/Karachi)');
 
 export const emailSchema = z.string().trim().email('Enter a valid email address');
-/** SECURITY.md §2: minimum 12 characters (project policy; server may be stricter). */
-export const passwordSchema = z.string().min(12, 'Use at least 12 characters');
+export const PASSWORD_HINT =
+  '12+ characters, with a capital and a small letter, a number and a symbol.';
+/** The same rules as the server's, so it never refuses what the form accepted (SECURITY.md §2). */
+export const passwordSchema = z
+  .string()
+  .min(12, 'Use at least 12 characters')
+  .regex(/[a-z]/, 'Add a small letter')
+  .regex(/[A-Z]/, 'Add a capital letter')
+  .regex(/[0-9]/, 'Add a number')
+  .regex(/[!@#$%^&*()_+\-=[\]{};'\\:"|<>?,./`~]/, 'Add a symbol, such as ! or ?');
 
 export const signInSchema = z.object({
   email: emailSchema,

@@ -5,7 +5,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
-import { registrationSchema, type RegistrationInput } from '@meditrack/validation';
+import { PASSWORD_HINT, registrationSchema, type RegistrationInput } from '@meditrack/validation';
 
 import { Badge, Button, Card, Input, ScrollScreen, Text } from '../../src/components/ui';
 import { GuestConfirmModal } from '../../src/features/auth/GuestConfirmModal';
@@ -136,7 +136,7 @@ export default function RegisterScreen() {
               textContentType="newPassword"
               placeholder="At least 12 characters"
               error={formState.errors.password?.message}
-              hint="12+ characters with letters and numbers."
+              hint={PASSWORD_HINT}
             />
           )}
         />

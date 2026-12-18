@@ -122,11 +122,15 @@ export function mapAuthError(raw: unknown): MappedAuthError {
   if (lower.includes('email not confirmed')) {
     return {
       kind: 'email-not-confirmed',
-      message: 'Please verify your email first — check your inbox for the confirmation link.',
+      message: 'Please verify your email first — open the link we sent you.',
     };
   }
   if (lower.includes('password') && (lower.includes('short') || lower.includes('least') || lower.includes('weak'))) {
-    return { kind: 'weak-password', message: 'That password is too weak. Use at least 12 characters.' };
+    return {
+      kind: 'weak-password',
+      message:
+        'That password is too weak. Use 12+ characters, with a capital and a small letter, a number and a symbol.',
+    };
   }
   if (lower.includes('rate limit') || lower.includes('too many')) {
     return { kind: 'rate-limited', message: 'Too many attempts. Please wait a moment and try again.' };

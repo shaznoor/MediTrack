@@ -8,6 +8,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { spacing } from '@meditrack/ui-tokens';
 import {
   linkEmailSchema,
+  PASSWORD_HINT,
   profileUpdateSchema,
   type LinkEmailInput,
   type ProfileUpdateInput,
@@ -278,6 +279,7 @@ export default function SettingsScreen() {
                     secureTextEntry
                     placeholder="At least 12 characters"
                     error={linkForm.formState.errors.password?.message}
+                    hint={PASSWORD_HINT}
                   />
                 )}
               />

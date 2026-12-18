@@ -5,7 +5,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
-import { resetPasswordSchema, type ResetPasswordInput } from '@meditrack/validation';
+import { PASSWORD_HINT, resetPasswordSchema, type ResetPasswordInput } from '@meditrack/validation';
 
 import { Button, Card, Input, ScrollScreen, Text, useToast } from '../../src/components/ui';
 import { authService, AuthServiceError } from '../../src/features/auth/auth-service';
@@ -75,6 +75,7 @@ export default function ResetPasswordScreen() {
                   textContentType="newPassword"
                   placeholder="At least 12 characters"
                   error={formState.errors.password?.message}
+                  hint={PASSWORD_HINT}
                 />
               )}
             />

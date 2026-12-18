@@ -1,57 +1,37 @@
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
-import { emailOtpSchema, type EmailOtpInput } from '@meditrack/validation';
 
-import { Button, Card, Input, ScrollScreen, Text, useToast } from '../../src/components/ui';
+import { Button, Card, ScrollScreen, Text, useToast } from '../../src/components/ui';
 import { authService, AuthServiceError } from '../../src/features/auth/auth-service';
 import { useTheme } from '../../src/theme/useTheme';
 
+/**
+ * The email has only a link for now; a 6-digit code needs our own email sender
+ * (docs/MANUAL_VERIFICATION.md §1.1). On this phone the link opens the app and
+ * signs in. Anywhere else it confirms the address but shows a blank page.
+ */
 export default function VerifyEmailScreen() {
   const theme = useTheme();
   const router = useRouter();
   const toast = useToast();
   const params = useLocalSearchParams<{ email?: string }>();
   const email = typeof params.email === 'string' ? params.email : '';
-  const [busy, setBusy] = useState<'otp' | 'resend' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { control, handleSubmit, formState } = useForm<EmailOtpInput>({
-    resolver: zodResolver(emailOtpSchema),
-    defaultValues: { token: '' },
-  });
-
-  const onVerify = async (values: EmailOtpInput) => {
-    if (!email) {
-      setError('Missing email — go back and try signing up again.');
-      return;
-    }
-    setBusy('otp');
-    setError(null);
-    try {
-      await authService.verifyEmailOtp(email, values.token.trim());
-      toast('Email verified.', 'success');
-      // Auth gate redirects once the session/profile resolve.
-    } catch (e) {
-      setError(e instanceof AuthServiceError ? e.message : 'That code is invalid or expired.');
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const onResend = async () => {
-    if (!email) return;
-    setBusy('resend');
+    setBusy(true);
+    setError(null);
     try {
       await authService.resendVerification(email);
-      toast('Confirmation email resent.', 'success');
+      toast('Confirmation email sent again.', 'success');
     } catch (e) {
       setError(e instanceof AuthServiceError ? e.message : 'Could not resend right now.');
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
@@ -61,9 +41,12 @@ export default function VerifyEmailScreen() {
         <Card style={styles.intro}>
           <Text variant="bodyMedium">Check your inbox</Text>
           <Text variant="body" color="secondary">
-            {email
-              ? `We sent a confirmation link${' '}to ${email}. Tap it on this device, or enter the 6-digit code from that email below.`
-              : 'We sent you a confirmation link. Tap it on this device, or enter the 6-digit code from that email below.'}
+            {email ? `We sent a confirmation link to ${email}.` : 'We sent you a confirmation link.'}{' '}
+            Open it on this phone if you can.
+          </Text>
+          <Text variant="body" color="secondary">
+            On another device the page may stay blank. That’s fine: your email is confirmed, so come
+            back here and sign in.
           </Text>
         </Card>
 
@@ -75,37 +58,15 @@ export default function VerifyEmailScreen() {
           </Card>
         ) : null}
 
-        <Controller
-          control={control}
-          name="token"
-          render={({ field: { onChange, onBlur, value } }) => (
-            <Input
-              label="6-digit code"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              keyboardType="number-pad"
-              autoComplete="one-time-code"
-              textContentType="oneTimeCode"
-              placeholder="123456"
-              maxLength={6}
-              error={formState.errors.token?.message}
-            />
-          )}
-        />
         <Button
-          title="Verify email"
-          loading={busy === 'otp'}
-          disabled={busy !== null}
-          onPress={() => {
-            void handleSubmit(onVerify)();
-          }}
+          title="I’ve opened the link"
+          onPress={() => router.replace({ pathname: '/(auth)/login', params: { email } })}
         />
         <Button
           title="Resend confirmation email"
           variant="secondary"
-          loading={busy === 'resend'}
-          disabled={busy !== null || !email}
+          loading={busy}
+          disabled={busy || !email}
           onPress={() => void onResend()}
         />
         <Text variant="caption" color="secondary" style={styles.footer}>

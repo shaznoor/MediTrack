@@ -21,8 +21,10 @@ Project: `meditrack-dev` → **Authentication** section. Menu labels may vary sl
 ### 1.1 Email provider + confirmations
 
 - **Providers → Email:** enabled; **Allow new users to sign up** ON; **Confirm email** ON.
-- **Password policy** (Authentication settings): minimum length **12**; require letters + numbers (`letters_digits`).
+- **Password policy** (Authentication settings): minimum length **12**; lowercase, uppercase, digits and symbols (as `passwordSchema` checks in the app).
 - (Recommended) **Secure password change** ON.
+- **Email OTP length:** **6**.
+- **Before launch: a code instead of a link.** A link opened on another device confirms the address but shows a blank page, and mail filters can use it up. On the free plan, the email text can only be changed after connecting our own sender (Authentication → Emails → SMTP Settings). Then set **Confirm sign up** to the subject `Your MediTrack code` and the body from `supabase/templates/confirmation.html`, and put the code field back on the _Verify your email_ screen (it is in `0962b27`; `verifyEmailOtp` is still there). Password reset and adding an email to a guest account need the same.
 
 ### 1.2 Anonymous sign-ins
 
@@ -149,10 +151,11 @@ from public.profiles order by created_at desc limit 5;
 1. Open the confirmation email **on the phone** → tap link.
    **Expected:** app opens on _Verify your email_ → transitions to **Onboarding** (gate: confirmed + profile loaded + not onboarded).
 
-### T4 · Email verification — OTP fallback (repeat with B)
+### T4 · Email verification — on another device (repeat with B)
 
-1. Register B. On _Verify your email_, tap **Resend** (respect mail rate limits), open the email, enter the 6-digit code in the app → **Verify email**.
-   **Expected:** success → Onboarding. Wrong code first: inline "invalid/expired" error, no crash.
+1. Register B. On _Verify your email_, tap **Resend confirmation email** (respect mail rate limits), open the newest link **on a computer**. The page stays blank.
+2. In the app, tap **I’ve opened the link**.
+   **Expected:** _Sign in_ opens with the address filled in; signing in → Onboarding.
 
 ### T5 · Onboarding persistence
 
@@ -231,7 +234,7 @@ Record Guest G's UID from Dashboard (Authentication → Users → the anonymous 
 | Symptom                                                 | Likely cause → fix                                                                                                   |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | "Anonymous sign-ins are disabled"                       | §1.2 not enabled/saved                                                                                               |
-| Email link opens browser but app stays on verify screen | Redirect URL missing (§1.4) or link opened on a device without the app → use OTP fallback; tap link **on the phone** |
+| Email link opens browser but app stays on verify screen | Redirect URL missing (§1.4) or link opened on a device without the app → tap the link **on the phone**, or go back to the app and sign in |
 | "Email not confirmed" loop                              | Confirmation not completed; resend from verify screen (mind rate limits)                                             |
 | OAuth returns to browser with an error page             | Redirect URL not allow-listed (§1.4) or provider credentials wrong (§1.5/1.6)                                        |
 | Linking fails generically                               | Manual linking OFF (§1.3)                                                                                            |
@@ -255,7 +258,7 @@ Copy this table into your test notes (or fill _Actual_/_Pass?_ in place). One ro
 | T1  | Registration + trigger profile    | Verify screen; profile row w/ metadata, onboarding null, v1 |        |       |                         |
 | T2  | Wrong password; unconfirmed login | Friendly errors; routed to verify                           |        |       |                         |
 | T3  | Verify via deep link              | Onboarding gate                                             |        |       |                         |
-| T4  | Verify via OTP + resend           | Success; bad code inline error                              |        |       |                         |
+| T4  | Verify on another device + resend | Blank page there; signing in on the phone works             |        |       |                         |
 | T5  | Onboarding persists               | Tabs; SQL shows completed_at/mode/version++                 |        |       |                         |
 | T6  | Persistence across restarts       | Lands on Today; clear-storage → Welcome                     |        |       |                         |
 | T7  | Password recovery                 | Reset flow; old pw fails, new works; link single-use        |        |       |                         |

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -19,12 +19,13 @@ type BusyAction = 'email' | 'google' | 'apple' | 'guest' | null;
 export default function LoginScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const params = useLocalSearchParams<{ email?: string }>();
   const [busy, setBusy] = useState<BusyAction>(null);
   const [error, setError] = useState<string | null>(null);
   const [guestOpen, setGuestOpen] = useState(false);
   const { control, handleSubmit, formState, getValues } = useForm<SignInInput>({
     resolver: zodResolver(signInSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: typeof params.email === 'string' ? params.email : '', password: '' },
   });
   const configured = getPublicEnv().isSupabaseConfigured;
 
