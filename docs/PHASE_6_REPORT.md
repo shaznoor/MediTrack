@@ -11,7 +11,7 @@ Designs: [Gate 1](PHASE_6_DESIGN.md) and [Gate 2](PHASE_6_GATE2_DESIGN.md), both
 | Passed on the installed Android build (POCO C71, third cloud build, `meditrack-dev`, fictional data) | Update over the old app, offline · expired sign-in · first download · offline changes · phone restart offline · app killed during an upload · force stop · account separation and kept changes · reminders offline with the app closed, and tapping them · backup refused |
 | Passed earlier, in Expo Go only | A real conflict noticed and combined (step 8) |
 | Automated tests only | The other conflict choices · refused changes · a damaged file · random changes on two devices |
-| BLOCKED | Leaked password protection (Supabase dashboard) · all iOS checks |
+| BLOCKED | Leaked password protection (needs the Supabase Pro plan) · all iOS checks |
 | NOT TESTED on a phone | Conflict choices other than combining · refused changes · 500 medicines · a night locked and unplugged |
 | Out of scope, not built | Dose tracking and history (Phase 7) · background sync · push · caregiver sharing · server reminders |
 
@@ -67,7 +67,7 @@ Run again in full on 2026-12-18, on commit `68ad2ad` plus `allowBackup: false` i
   - **Phone-to-phone transfer (Android 12 and later).** `allowBackup` may not stop a direct transfer to a new phone. The rules from `expo-secure-store` leave out the database and the session, but include the app's other preferences, where scheduled reminders are kept (with medicine names, if the user shows them). Read from the rules, not tried. Closing it needs a small config plugin.
   - **Encryption.** The database file has only the phone's own encryption.
   - **iOS backup.** The file is expected in iCloud and computer backups.
-  - **Leaked password protection** is off.
+  - **Leaked password protection** is off: it needs the Supabase Pro plan.
 
 ## 6. Tests on the installed Android build
 
@@ -109,7 +109,7 @@ The removal of a guest's file at sign-out can't be seen in a release build; auto
 | P1 | Database tests run on the phone itself | **NOT TESTED** | The development-only button was not built |
 | B12 | Signed out, tap an old reminder | **NOT TESTED** | Signing out removes shown reminders; none was on screen to prove it |
 | B24 | Locked and unplugged overnight | **NOT TESTED** | Needs a night. Ownerol has a 07:00 reminder ready |
-| — | Leaked password protection | **BLOCKED** | Approved, but only the owner can change it: dashboard → Authentication. It may need the Pro plan |
+| — | Leaked password protection | **BLOCKED** | Approved, but Supabase offers it only on the Pro plan, and the project is on the free plan (confirmed by the owner, 2026-12-18) |
 
 No test failed.
 
@@ -148,7 +148,7 @@ No test failed.
 
 ## 9. Open before production
 
-1. Leaked password protection (owner, dashboard).
+1. Leaked password protection: needs the Supabase Pro plan. Turn it on if the project is upgraded.
 2. Phone-to-phone transfer of reminder data on Android.
 3. Encrypting the local database: decide.
 4. iOS: every check in section 6, and the backup exclusion.
