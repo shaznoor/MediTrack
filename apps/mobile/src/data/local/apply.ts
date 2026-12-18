@@ -3,7 +3,9 @@
  * transaction. Design: docs/PHASE_6_GATE2_DESIGN.md §6.6 and §7.
  */
 import type { Medication, ScheduleWithSlots, UUID } from '@meditrack/types';
+import type { MedicationInput } from '@meditrack/validation';
 
+import { formFields } from '../../domain/medication';
 import {
   decidePull,
   isWorkLost,
@@ -298,7 +300,20 @@ async function dropOldDeletions(w: Writer, ctx: Context): Promise<void> {
  */
 export function resolveConflict(
   db: LocalDatabase,
-  { entity, id, choice, serverVersion }: { entity: Kept['entity']; id: UUID; choice: Choice; serverVersion: number },
+  {
+    entity,
+    id,
+    choice,
+    serverVersion,
+    edit,
+  }: {
+    entity: Kept['entity'];
+    id: UUID;
+    choice: Choice;
+    serverVersion: number;
+    /** For a medication kept as mine: its details after combining both by hand. */
+    edit?: MedicationInput;
+  },
   ctx: Context,
 ): Promise<'done' | 'changed'> {
   return db.write(async (w) => {
@@ -311,7 +326,8 @@ export function resolveConflict(
       const list = await schedulesOf(w, id);
       const s =
         list.find((x) => !x.local.deletedAt) ?? list.find((x) => x.base && !x.base.deletedAt) ?? null;
-      out = resolveMedication(choice, m.local, conflict.record as Medication, s, ctx.newId);
+      const mine = edit ? { ...m.local, ...formFields(edit), updatedAt: ctx.at } : m.local;
+      out = resolveMedication(choice, mine, conflict.record as Medication, s, ctx.newId);
     } else {
       const s = (await getSchedule(w, id))!;
       const current = await currentSchedule(w, s.local.medicationId);

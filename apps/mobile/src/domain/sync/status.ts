@@ -27,6 +27,28 @@ export interface SyncFacts {
   everSynced: boolean;
 }
 
+const changes = (n: number) => (n === 1 ? '1 change' : `${n} changes`);
+
+/**
+ * One line for the top of a list, or null when there is nothing to say. Open
+ * questions are shown on their own. "Synced" is never claimed here.
+ */
+export function syncMessage(
+  s: Pick<SyncFacts, 'waiting' | 'conflicts' | 'failed' | 'stopped'>,
+  guestSessionEnded: boolean,
+): { text: string; needsUser: boolean } | null {
+  const quiet = (text: string) => ({ text, needsUser: false });
+  if (s.failed > 0) return { text: `${changes(s.failed)} couldn’t be synced`, needsUser: true };
+  if (guestSessionEnded) {
+    return quiet('This guest account can’t sync any more. Your data stays on this phone.');
+  }
+  const waiting = s.waiting - s.conflicts - s.failed;
+  const rest = waiting > 0 ? ` · ${changes(waiting)} waiting to sync` : '';
+  if (s.stopped === 'offline') return quiet(`Offline${rest}`);
+  if (s.stopped) return quiet(`Can’t sync right now${rest}`);
+  return waiting > 0 ? quiet(`${changes(waiting)} waiting to sync`) : null;
+}
+
 /** Worked out from what is stored, so restarting the app can't hide a problem. */
 export function syncState(f: SyncFacts): SyncState {
   if (f.running) return 'SYNCING';

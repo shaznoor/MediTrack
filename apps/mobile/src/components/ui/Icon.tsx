@@ -23,6 +23,7 @@ const IONICONS = {
   edit: 'create-outline',
   warning: 'warning-outline',
   info: 'information-circle-outline',
+  offline: 'cloud-offline-outline',
 } as const satisfies Record<string, keyof typeof Ionicons.glyphMap>;
 
 const MATERIAL = {

@@ -11,7 +11,7 @@ const R = loadTs('src/domain/sync/records.ts');
 const { nextStep } = loadTs('src/domain/sync/plan.ts');
 const J = loadTs('src/domain/sync/judge.ts');
 const { resolveMedication, resolveSchedule } = loadTs('src/domain/sync/resolve.ts');
-const { retryDelay, syncState } = loadTs('src/domain/sync/status.ts');
+const { retryDelay, syncMessage, syncState } = loadTs('src/domain/sync/status.ts');
 const { generateOccurrences } = loadTs('src/domain/schedule.ts');
 
 const T0 = '2026-01-01T00:00:00+00:00';
@@ -403,6 +403,21 @@ describe('decisions', () => {
 });
 
 describe('retries and status', () => {
+  test('one line, only when there is something to say, and never "synced"', () => {
+    const f = { waiting: 0, conflicts: 0, failed: 0, stopped: null };
+    const say = (x, guestEnded = false) => syncMessage({ ...f, ...x }, guestEnded)?.text ?? null;
+    assert.equal(say({}), null);
+    assert.equal(say({ waiting: 1 }), '1 change waiting to sync');
+    assert.equal(say({ stopped: 'offline' }), 'Offline');
+    assert.equal(say({ stopped: 'offline', waiting: 3 }), 'Offline · 3 changes waiting to sync');
+    assert.equal(say({ stopped: 'server', waiting: 1 }), 'Can’t sync right now · 1 change waiting to sync');
+    // Questions have their own notice and aren't counted as waiting.
+    assert.equal(say({ waiting: 2, conflicts: 2 }), null);
+    assert.equal(say({ waiting: 3, conflicts: 1, failed: 1, stopped: 'offline' }), '1 change couldn’t be synced');
+    assert.equal(syncMessage({ ...f, waiting: 1, failed: 1 }, false).needsUser, true);
+    assert.match(say({ stopped: 'auth', waiting: 4 }, true), /can’t sync any more/);
+  });
+
   test('waits 5 s, doubling to 5 minutes, shortened by up to half', () => {
     assert.deepEqual([1, 2, 3, 7, 99].map((a) => retryDelay(a, 1)), [5_000, 10_000, 20_000, 300_000, 300_000]);
     assert.equal(retryDelay(1, 0), 2_500);

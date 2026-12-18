@@ -12,6 +12,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ToastProvider } from '../components/ui';
 import { accounts, openAccount, openData } from '../data/account';
+import { useSyncState } from '../data/sync/state';
 import { medicationsOf } from '../data/repositories';
 import { AddMedicationScreen } from '../features/medications/AddMedicationScreen';
 import { EditMedicationScreen } from '../features/medications/EditMedicationScreen';
@@ -20,7 +21,9 @@ import { MedicationListScreen } from '../features/medications/MedicationListScre
 import { useReminderHealth } from '../features/reminders/health';
 import { ReminderSync } from '../features/reminders/ReminderSync';
 import { ScheduleScreen } from '../features/schedules/ScheduleScreen';
+import { ConflictScreen } from '../features/sync/ConflictScreen';
 import { SyncRunner } from '../features/sync/SyncRunner';
+import { SyncSection } from '../features/sync/SyncSection';
 import { TodayScreen } from '../features/today/TodayScreen';
 import { useAuthStore } from '../stores/auth-store';
 import { createFakeNotifications, type FakeNotifications } from './fake-notifications';
@@ -37,12 +40,20 @@ let mockOnline = true;
 /** What each account has on the server, in the server's own format. */
 let mockServer: Record<string, { medications: object[]; schedules: object[]; profile: object | null }>;
 const mockSent: string[] = [];
-/** The schedule as the server has it now, if it differs from what was downloaded. */
-const mockOnServer = (userId: string) => {
+/** The record as the server has it now. */
+const mockOnServer = (
+  userId: string,
+  entity: string,
+  id: string,
+): { id: string; version: number } | null => {
   const { scheduleFromRow } = jest.requireActual('../data/schedule-repository');
-  const [s] = mockServer[userId]!.schedules;
-  return s ? scheduleFromRow(s) : null;
+  const { medicationFromRow } = jest.requireActual('../data/medication-repository');
+  const { medications, schedules } = mockServer[userId]!;
+  const list = entity === 'schedule' ? schedules.map(scheduleFromRow) : medications.map(medicationFromRow);
+  return (list as { id: string; version: number }[]).find((x) => x.id === id) ?? null;
 };
+/** Makes the server refuse every change as invalid. */
+let mockRefuse = false;
 let mockNetwork: (s: { isConnected: boolean }) => void = () => undefined;
 const mockFiles = new Map<string, unknown>();
 const mockRouter = { back: jest.fn(), push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() };
@@ -113,15 +124,17 @@ jest.mock('../data/sync/gateway', () => {
   return {
     ServerError,
     createServerGateway: ({ userId }: { userId: string }) => ({
-      send: async (step: { do: string; entity: string; expectedVersion: number | null; record: object }) => {
+      send: async (step: { do: string; entity: string; expectedVersion: number | null; record: { id: string } }) => {
         online();
-        const there = step.entity === 'schedule' ? mockOnServer(userId) : null;
-        if (there && there.version !== step.expectedVersion) throw new ServerError('version');
+        if (mockRefuse) throw new ServerError('invalid');
+        const there = mockOnServer(userId, step.entity, step.record.id);
+        // Nothing is stored here, so only a newer version than the phone has counts.
+        if (there && there.version > (step.expectedVersion ?? 0)) throw new ServerError('version');
         mockSent.push(`${step.do} ${step.entity}`);
         return { ...step.record, version: (step.expectedVersion ?? 0) + 1 };
       },
-      readMedication: async () => (online(), null),
-      readSchedule: async () => (online(), mockOnServer(userId)),
+      readMedication: async (id: string) => (online(), mockOnServer(userId, 'medication', id)),
+      readSchedule: async (id: string) => (online(), mockOnServer(userId, 'schedule', id)),
       pull: async () => {
         online();
         return { user_id: userId, server_time: '2026-01-01T00:00:00+00:00', full: true, ...mockServer[userId] };
@@ -147,6 +160,7 @@ let queries: QueryClient;
 let onAppState: ((s: string) => void)[] = [];
 beforeEach(() => {
   mockOnline = true;
+  mockRefuse = false;
   mockServer = { [USER]: { medications: [medication()], schedules: [schedule()], profile: null }, [OTHER]: { medications: [], schedules: [], profile: null } };
   mockSent.length = 0;
   mockFiles.clear();
@@ -373,5 +387,205 @@ describe('without any screen open', () => {
     await idle();
     await expect(medicationsOf(OTHER).list()).rejects.toMatchObject({ kind: 'unavailable' });
     await expect(medicationsOf(undefined).list()).rejects.toMatchObject({ kind: 'unavailable' });
+  });
+});
+
+describe('what the user is told', () => {
+  const edit = async (x: object) => {
+    const m = await medicationsOf(USER).get(MED);
+    await act(async () => void (await medicationsOf(USER).update(MED, m.version, { ...m, ...x })));
+  };
+  /** Edited here while offline, and on another device; then online again. */
+  const conflict = async (mine: object, theirs: object) => {
+    await usedThenOffline();
+    await edit(mine);
+    mockOnline = true;
+    mockServer[USER]!.medications = [medication({ version: 2, ...theirs })];
+    await idle();
+  };
+  const choose = () => show(<ConflictScreen entity="medication" id={MED} />);
+
+  test('in order: nothing at all', async () => {
+    await open();
+    await idle();
+    await show(<TodayScreen />);
+    expect(await screen.findByText('Placebex, 20 mg')).toBeTruthy();
+    expect(screen.queryByText(/sync|Offline|two devices/i)).toBeNull();
+  });
+
+  test('a running sync doesn’t make messages flicker', async () => {
+    const seen: (string | undefined)[] = [];
+    const stop = useSyncState.subscribe((s) => seen.push(s.settled?.state, s.status?.state));
+    await usedThenOffline();
+    await idle();
+    stop();
+    expect(seen).toContain('SYNCING'); // As status, for Settings…
+    expect(seen.filter((_, i) => i % 2 === 0)).not.toContain('SYNCING'); // …never for the lists.
+  });
+
+  test('offline: how much is waiting; saving never claims to be synced', async () => {
+    await usedThenOffline();
+    await idle();
+    await show(<MedicationListScreen />);
+    expect(await screen.findByText('Offline')).toBeTruthy();
+    await edit({ notes: 'x' });
+    expect(await screen.findByText('Offline · 1 change waiting to sync')).toBeTruthy();
+    await screen.unmount();
+    await show(<EditMedicationScreen id={MED} />);
+    await fireEvent.changeText(await screen.findByLabelText(/Notes/), 'y');
+    await press('Save changes');
+    expect(await screen.findByText(/Changes saved. Saved on this phone; not synced yet./)).toBeTruthy();
+    mockOnline = true;
+    await idle();
+    expect(await accounts!.unsent()).toBe(0);
+  });
+
+  test('Settings: status, last sync and what is only here', async () => {
+    await open();
+    await idle();
+    await show(<SyncSection />);
+    expect(screen.getByText('Synced')).toBeTruthy();
+    expect(screen.getByText('Nothing')).toBeTruthy();
+    expect(screen.queryByText('Not yet')).toBeNull();
+    mockOnline = false;
+    await edit({ notes: 'x' });
+    await press('Sync now');
+    expect(await screen.findByText('Offline')).toBeTruthy();
+    expect(screen.getByText('1 change')).toBeTruthy();
+  });
+
+  test('a conflict is announced on Today and leads to the choice', async () => {
+    await conflict({ notes: 'mine' }, { notes: 'theirs' });
+    await show(<TodayScreen />);
+    expect(await screen.findByText('Placebex was changed on two devices')).toBeTruthy();
+    expect(screen.queryByText(/waiting to sync/)).toBeNull();
+    await press('Choose a version');
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/conflict/[entity]/[id]', params: { entity: 'medication', id: MED } });
+  });
+
+  test('stopped on the other device: says that this phone goes on reminding', async () => {
+    await conflict({ notes: 'mine' }, { is_active: false });
+    await show(<MedicationDetailScreen id={MED} />);
+    expect(await screen.findByText('It was archived on another device. This phone is still reminding you.')).toBeTruthy();
+    await reminders(['08:00']);
+  });
+
+  test('only what differs is shown, and the other version can be used', async () => {
+    await conflict({ notes: 'mine' }, { notes: 'theirs' });
+    await choose();
+    expect(await screen.findByText('mine')).toBeTruthy();
+    expect(screen.getByText('theirs')).toBeTruthy();
+    expect(screen.queryByText('20 mg')).toBeNull(); // The same on both.
+    await press('Use the other version');
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect((await medicationsOf(USER).get(MED)).notes).toBe('theirs');
+    expect(mockSent).toEqual([]);
+  });
+
+  test('mine can be kept, and is sent', async () => {
+    await conflict({ notes: 'mine' }, { notes: 'theirs' });
+    await choose();
+    await press('Keep this phone’s version');
+    await waitFor(() => expect(mockSent).toEqual(['save medication']));
+    expect((await medicationsOf(USER).get(MED)).notes).toBe('mine');
+  });
+
+  test('or both combined by hand', async () => {
+    await conflict({ notes: 'mine' }, { notes: 'theirs' });
+    await choose();
+    await press('Combine them myself');
+    expect(await screen.findByText('Notes: theirs')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText(/Notes/), 'mine and theirs');
+    await press('Save');
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect((await medicationsOf(USER).get(MED)).notes).toBe('mine and theirs');
+  });
+
+  test('the other version changes while the question is open: nothing is done, and the new one is shown', async () => {
+    await conflict({ notes: 'mine' }, { notes: 'theirs' });
+    await choose();
+    expect(await screen.findByText('theirs')).toBeTruthy();
+    mockServer[USER]!.medications = [medication({ version: 3, notes: 'newer' })];
+    await idle();
+    expect(await screen.findByText('newer')).toBeTruthy();
+    expect((await medicationsOf(USER).get(MED)).notes).toBe('mine');
+  });
+
+  test('a deletion is asked about once more, whichever side it is on', async () => {
+    await conflict({ notes: 'mine' }, { deleted_at: T0 });
+    await choose();
+    expect(await screen.findByText(/it was deleted on another device/)).toBeTruthy();
+    await press('Delete it here too');
+    expect(await screen.findByText('Delete Placebex?')).toBeTruthy();
+    expect((await medicationsOf(USER).get(MED)).notes).toBe('mine');
+    await press('Delete');
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    await expect(medicationsOf(USER).get(MED)).rejects.toMatchObject({ kind: 'not-found' });
+  });
+
+  test('a schedule is shown whole on both sides', async () => {
+    await usedThenOffline();
+    const r = openData()!.schedules;
+    await r.setActive((await r.getForMedication(MED))!, false);
+    mockOnline = true;
+    mockServer[USER]!.schedules = [schedule('10:00', { version: 2 })];
+    await idle();
+    await show(<ConflictScreen entity="schedule" id={SCHEDULE} />);
+    expect(await screen.findByText('08:00')).toBeTruthy();
+    expect(screen.getByText('10:00')).toBeTruthy();
+    expect(screen.getAllByText('Every day')).toHaveLength(2);
+    expect(screen.getAllByText('Times (different)')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Combine them myself' })).toBeNull();
+    await press('Use the other version');
+    await reminders(['10:00']);
+  });
+
+  test('already settled', async () => {
+    await open();
+    await idle();
+    await choose();
+    expect(await screen.findByText('Already settled')).toBeTruthy();
+  });
+
+  test('a refused change: shown, and can be given up', async () => {
+    await open();
+    await idle();
+    mockRefuse = true;
+    await edit({ notes: 'refused' });
+    await idle();
+    const list = await show(<MedicationListScreen />);
+    await press('1 change couldn’t be synced');
+    expect(mockRouter.push).toHaveBeenCalledWith('/settings');
+    await list.unmount();
+    await show(<SyncSection />);
+    expect(await screen.findByText('Placebex couldn’t be synced')).toBeTruthy();
+    await press('Discard');
+    expect(await screen.findByText('Discard this change?')).toBeTruthy();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Discard' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByText('Placebex couldn’t be synced')).toBeNull());
+    expect((await medicationsOf(USER).get(MED)).notes).toBeNull();
+  });
+
+  test('a repaired file: told until confirmed, with what may be lost', async () => {
+    await open();
+    await idle();
+    await act(async () => useSyncState.setState({ repaired: { rescued: 2, lost: true } }));
+    await show(<TodayScreen />);
+    expect(screen.getByText(/2 changes that weren’t synced yet were saved/)).toBeTruthy();
+    expect(screen.getByText(/may be lost/)).toBeTruthy();
+    await press('OK, I’ve read this');
+    expect(screen.queryByText(/was repaired/)).toBeNull();
+  });
+
+  test('a guest whose session ended', async () => {
+    await usedThenOffline();
+    await idle();
+    await act(async () => setAuth({ isAnonymous: true, sessionEnded: true }));
+    const list = await show(<MedicationListScreen />);
+    expect(await screen.findByText(/This guest account can’t sync any more/)).toBeTruthy();
+    await list.unmount();
+    await show(<SyncSection />);
+    expect(screen.getByText('Stopped')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
   });
 });

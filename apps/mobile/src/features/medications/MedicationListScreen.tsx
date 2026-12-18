@@ -26,6 +26,7 @@ import {
 import { todayIso } from '../../lib/date';
 import { useTheme } from '../../theme/useTheme';
 import { medicationErrorMessage, useMedications } from './hooks';
+import { SyncNotices } from '../sync/SyncNotices';
 import { MedicationCard } from './MedicationCard';
 import { MedicationStatusBadge } from './MedicationStatusBadge';
 import { Notice } from './Notice';
@@ -114,6 +115,7 @@ export function MedicationListScreen() {
         }
         ListHeaderComponent={
           <View style={styles.controls}>
+            <SyncNotices />
             {all && query.error ? (
               <Notice title="This list may be out of date">
                 <Text variant="caption" color="secondary">

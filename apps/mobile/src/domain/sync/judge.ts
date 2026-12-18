@@ -26,7 +26,8 @@ export type ConflictKind =
 
 type Versioned = { version: number; isActive: boolean; deletedAt: string | null };
 
-const conflictKind = (local: Versioned, server: Versioned): ConflictKind => {
+/** The question a difference poses. It can change while it is open, as both sides can. */
+export const kindOfConflict = (local: Versioned, server: Versioned): ConflictKind => {
   if (server.deletedAt) return 'edited_here_deleted_there';
   return local.deletedAt ? 'deleted_here_edited_there' : 'both_edited';
 };
@@ -50,7 +51,7 @@ export function judge<T extends Versioned>(
     return { is: 'confirmed', adopt: sent.revision === localRevision && r.same(server, local) };
   }
   if (r.same(server, local)) return { is: 'confirmed', adopt: true };
-  return { is: 'conflict', kind: conflictKind(local, server) };
+  return { is: 'conflict', kind: kindOfConflict(local, server) };
 }
 
 /**

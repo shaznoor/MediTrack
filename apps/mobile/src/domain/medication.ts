@@ -128,3 +128,17 @@ export function changedFieldLabels(a: Medication, b: Medication): string[] {
     .filter((k) => a[k] !== b[k])
     .map((k) => FIELD_LABELS[k]);
 }
+
+/** Exactly the fields of the form, whatever else the object carries. */
+export const formFields = (i: MedicationInput): MedicationInput => ({
+  name: i.name,
+  genericName: i.genericName,
+  dosageAmount: i.dosageAmount,
+  dosageUnit: i.dosageUnit,
+  form: i.form,
+  route: i.route,
+  instructions: i.instructions,
+  notes: i.notes,
+  startDate: i.startDate,
+  endDate: i.endDate,
+});

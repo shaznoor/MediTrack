@@ -2,17 +2,18 @@ import * as Crypto from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 
-import { Button, Text, useToast } from '../../components/ui';
+import { Button, Text } from '../../components/ui';
 import { MedicationError } from '../../data/medication-repository';
 import { EMPTY_MEDICATION_FORM } from '../../domain/medication';
 import { useAuthStore } from '../../stores/auth-store';
+import { useSavedToast } from '../sync/hooks';
 import { medicationErrorMessage, useCreateMedication, useUpdateMedication } from './hooks';
 import { MedicationForm } from './MedicationForm';
 import { Notice } from './Notice';
 
 export function AddMedicationScreen() {
   const router = useRouter();
-  const toast = useToast();
+  const saved = useSavedToast();
   const isGuest = useAuthStore((s) => s.isAnonymous);
   const create = useCreateMedication();
   // One id for the whole visit, so saving again after a lost reply can't add a duplicate.
@@ -25,7 +26,7 @@ export function AddMedicationScreen() {
     error instanceof MedicationError && error.kind === 'conflict' ? error.current : null;
 
   const onSuccess = () => {
-    toast('Medication added.', 'success');
+    saved('Medication added.');
     router.back();
   };
 

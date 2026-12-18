@@ -178,6 +178,11 @@ check(
   null,
 );
 check(
+  'authed on a conflict stays',
+  mod.resolveAuthRoute({ ...authed, segmentPath: mod.segmentsToPath(['conflict', '[entity]', '[id]']) }),
+  null,
+);
+check(
   'signed out on settings -> welcome',
   mod.resolveAuthRoute({ ...base, segmentPath: mod.segmentsToPath(['settings']) }),
   '/welcome',

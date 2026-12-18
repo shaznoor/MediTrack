@@ -25,6 +25,7 @@ import {
 } from '../../domain/schedule';
 import { localDateOf, localTimeOf } from '../../domain/timezone';
 import { formatDate, formatWeekday } from '../../lib/date';
+import { useSavedToast } from '../sync/hooks';
 import { ReminderStatus } from '../reminders/ReminderStatus';
 import {
   scheduleErrorMessage,
@@ -91,6 +92,7 @@ function Plan({
   onEdit: () => void;
 }) {
   const toast = useToast();
+  const saved = useSavedToast();
   const zones = useZones();
   const now = useNow();
   const setActive = useSetScheduleActive();
@@ -172,7 +174,7 @@ function Plan({
               { schedule, active: !schedule.isActive },
               {
                 onSuccess: (s) =>
-                  toast(s.isActive ? 'Schedule resumed.' : 'Schedule paused.', 'success'),
+                  saved(s.isActive ? 'Schedule resumed.' : 'Schedule paused.'),
                 onError,
               },
             )
@@ -192,7 +194,9 @@ function Plan({
         confirmLabel="Delete"
         destructive
         busy={remove.isPending}
-        onConfirm={() => remove.mutate(schedule, { onError })}
+        onConfirm={() =>
+          remove.mutate(schedule, { onSuccess: () => saved('Schedule deleted.'), onError })
+        }
         onCancel={() => setConfirm(false)}
       />
     </>

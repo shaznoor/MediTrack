@@ -33,6 +33,7 @@ import {
 } from '../src/components/ui';
 import { deleteExpoFile, openExpoDriver } from '../src/data/local/expo-driver';
 import { checkLocalDatabase } from '../src/data/local/self-check';
+import { SyncSection } from '../src/features/sync/SyncSection';
 import { SignOutDialog } from '../src/features/auth/SignOutDialog';
 import { authService, AuthServiceError } from '../src/features/auth/auth-service';
 import { profileService } from '../src/features/auth/profile-service';
@@ -307,6 +308,9 @@ export default function SettingsScreen() {
             </Card>
           </>
         ) : null}
+
+        {/* ---- Sync ---- */}
+        <SyncSection />
 
         {/* ---- Timezone ---- */}
         <SectionHeader title="Timezone" />

@@ -12,7 +12,6 @@ import {
   LoadingIndicator,
   ScreenHeader,
   Text,
-  useToast,
 } from '../../components/ui';
 import { ScheduleError } from '../../data/schedule-repository';
 import {
@@ -27,6 +26,7 @@ import { useTheme } from '../../theme/useTheme';
 import { useMedication } from '../medications/hooks';
 import { MedicationLoadState } from '../medications/MedicationLoadState';
 import { Notice } from '../medications/Notice';
+import { useSavedToast } from '../sync/hooks';
 import { scheduleErrorMessage, useSaveSchedule, useSchedule, useZones } from './hooks';
 import { ScheduleForm } from './ScheduleForm';
 
@@ -65,7 +65,7 @@ function Editor({
   initial: ScheduleWithSlots | null;
 }) {
   const router = useRouter();
-  const toast = useToast();
+  const saved = useSavedToast();
   const zones = useZones();
   const defaultMode = useAuthStore((s) => s.profile?.timezoneMode) ?? 'home';
   const save = useSaveSchedule();
@@ -112,7 +112,7 @@ function Editor({
       },
       {
         onSuccess: () => {
-          toast('Schedule saved.', 'success');
+          saved('Schedule saved.');
           router.back();
         },
       },

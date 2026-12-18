@@ -27,6 +27,7 @@ import { useMedications } from '../medications/hooks';
 import { MedicationCard } from '../medications/MedicationCard';
 import { Notice } from '../medications/Notice';
 import { scheduleErrorMessage, useActiveSchedules, useNow, useZones } from '../schedules/hooks';
+import { SyncNotices } from '../sync/SyncNotices';
 import { DayStrip } from './DayStrip';
 
 const DAYS_AHEAD = 14;
@@ -63,9 +64,7 @@ export function TodayScreen() {
     setRefreshing(true);
     void syncNow()
       .then(() => Promise.all([schedules.refetch(), medications.refetch()]))
-      .finally(() =>
-      setRefreshing(false),
-    );
+      .finally(() => setRefreshing(false));
   };
   const dayName = day === today ? `Today, ${formatDay(day)}` : formatDay(day, true);
 
@@ -78,7 +77,8 @@ export function TodayScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
     >
       <View style={styles.page}>
-        <View style={styles.inset}>
+        <View style={[styles.inset, styles.list]}>
+          <SyncNotices />
           <SectionHeader title={dayName} />
         </View>
         <DayStrip days={days} selected={day} onSelect={setPicked} />

@@ -5,8 +5,9 @@
  * Design: docs/PHASE_6_GATE2_DESIGN.md §2, §4.4 and §10.
  */
 import type { Medication, ScheduleSlot, ScheduleWithSlots, UUID } from '@meditrack/types';
-import { MAX_SLOTS, type MedicationInput, type ScheduleInput } from '@meditrack/validation';
+import { MAX_SLOTS, type ScheduleInput } from '@meditrack/validation';
 
+import { formFields } from '../../domain/medication';
 import { canonicalLocalTime } from '../../domain/occurrence-id';
 import { matchesInput, type SlotInput } from '../../domain/schedule';
 import { currentSlots, medicationRules } from '../../domain/sync/records';
@@ -114,7 +115,7 @@ export function createLocalRepositories({
     create: (id, input) =>
       write('create', M, async (w, ctx) => {
         const local: Medication = {
-          ...fields(input),
+          ...formFields(input),
           id,
           userId: db.ownerId,
           color: null,
@@ -135,7 +136,7 @@ export function createLocalRepositories({
     update: (id, expected, input) =>
       write('update', M, async (w, ctx) => {
         const m = await existing(w, id);
-        const local = { ...m.local, ...fields(input) };
+        const local = { ...m.local, ...formFields(input) };
         if (medicationRules.sameDetails(m.local, local)) return m.local;
         if (m.revision !== expected) throw new M('conflict', m.local);
         await change(w, ctx, m, local);
@@ -248,20 +249,6 @@ export function createLocalRepositories({
 
   return { medications, schedules };
 }
-
-/** Exactly the fields of the form, whatever else the object carries. */
-const fields = (i: MedicationInput): MedicationInput => ({
-  name: i.name,
-  genericName: i.genericName,
-  dosageAmount: i.dosageAmount,
-  dosageUnit: i.dosageUnit,
-  form: i.form,
-  route: i.route,
-  instructions: i.instructions,
-  notes: i.notes,
-  startDate: i.startDate,
-  endDate: i.endDate,
-});
 
 const pattern = (i: Omit<ScheduleInput, 'slots'>) => ({
   frequencyType: i.frequencyType,

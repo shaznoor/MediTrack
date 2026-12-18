@@ -12,6 +12,7 @@ import { createNodeSqlite } from './node-sqlite.mjs';
 const { openLocalDatabase } = loadTs('src/data/local/database.ts');
 const { createLocalRepositories } = loadTs('src/data/local/repositories.ts');
 const { applyDownload, resolveConflict } = loadTs('src/data/local/apply.ts');
+const { discardRefused, listAttention, readConflict, retryRefused } = loadTs('src/data/local/attention.ts');
 const { assignSlots } = loadTs('src/domain/schedule.ts');
 const { planReminders } = loadTs('src/domain/reminder-plan.ts');
 
@@ -536,5 +537,97 @@ describe('decisions', () => {
     await decide('schedule', sid, 'theirs', 2);
     assert.deepEqual(times(await schedules.getForMedication(id)), ['10:00']);
     assert.deepEqual(await outbox(), []);
+  });
+});
+
+describe('what needs the user', () => {
+  let id, sid, slot1;
+  beforeEach(async () => {
+    [id, sid, slot1] = [randomUUID(), randomUUID(), randomUUID()];
+    await download({ ...FULL, medications: [med(id)], schedules: [sch(sid, id, { [slot1]: '08:00' })] });
+  });
+  const edit = async (x) => medications.update(id, (await medications.get(id)).version, { ...INPUT, name: 'Placebex', ...x });
+  const refuse = (entity, recordId) =>
+    db.write((w) => w.run("UPDATE outbox SET state = 'failed', last_error = 'invalid', attempts = 1 WHERE entity_type = ? AND entity_id = ?", entity, recordId));
+
+  test('nothing, normally', async () => assert.deepEqual(await listAttention(db), []));
+
+  test('both versions of a medicine, and whether this phone still reminds', async () => {
+    await edit({ notes: 'mine' });
+    await download({ medications: [med(id, { version: 2, notes: 'theirs' })] });
+    assert.deepEqual(await listAttention(db), [{ entity: 'medication', id, medicationId: id, name: 'Placebex', state: 'conflict', stoppedThere: null }]);
+    let v = await readConflict(db, 'medication', id);
+    assert.deepEqual([v.kind, v.mine.notes, v.theirs.notes, v.serverVersion, v.stoppedThere], ['both_edited', 'mine', 'theirs', 2, null]);
+    // Archived there, with its schedule, while it goes on here.
+    await download({ medications: [med(id, { version: 3, is_active: false })] });
+    assert.equal((await listAttention(db))[0].stoppedThere, 'archived');
+    // Nothing to warn about once it is paused here as well.
+    await schedules.setActive(await schedules.getForMedication(id), false);
+    assert.equal((await readConflict(db, 'medication', id)).stoppedThere, null);
+    assert.equal(await readConflict(db, 'medication', randomUUID()), null);
+  });
+
+  test('a schedule: edited twice, replaced, or added twice', async () => {
+    const s = await schedules.getForMedication(id);
+    await editSchedule(s, ['09:00']);
+    await download({ schedules: [sch(sid, id, { [slot1]: '10:00' }, { version: 2 })] });
+    let v = await readConflict(db, 'schedule', sid);
+    assert.deepEqual([v.entity, v.kind, v.name, v.mine.slots.filter((x) => !x.deletedAt).map((x) => x.localTime), v.theirs.slots[0].localTime], ['schedule', 'both_edited', 'Placebex', ['09:00'], '10:00']);
+    await download({ schedules: [sch(randomUUID(), id, { [randomUUID()]: '11:00' }), sch(sid, id, { [slot1]: '10:00' }, { version: 3, deleted_at: T0 })] });
+    v = await readConflict(db, 'schedule', sid);
+    assert.deepEqual([v.kind, v.theirs.slots[0].localTime, v.stoppedThere], ['both_edited', '11:00', null]);
+
+    const m = await medications.create(randomUUID(), INPUT);
+    const mine = await addSchedule(m, ['12:00']);
+    await download({ medications: [med(m.id, { name: 'Testalin', dosage_amount: 2.5, form: 'tablet' })], schedules: [sch(randomUUID(), m.id, { [randomUUID()]: '07:00' })] });
+    assert.equal((await readConflict(db, 'schedule', mine.id)).kind, 'second_schedule');
+  });
+
+  test('combined by hand: the edit and the decision are one change', async () => {
+    await edit({ notes: 'mine' });
+    await download({ medications: [med(id, { version: 2, notes: 'theirs' })] });
+    const decision = { entity: 'medication', id, choice: 'mine', edit: { ...INPUT, name: 'Placebex', notes: 'mine and theirs' } };
+    assert.equal(await resolveConflict(db, { ...decision, serverVersion: 1 }, ctx()), 'changed');
+    assert.equal((await medications.get(id)).notes, 'mine');
+    assert.equal(await resolveConflict(db, { ...decision, serverVersion: 2 }, ctx()), 'done');
+    assert.equal((await medications.get(id)).notes, 'mine and theirs');
+    assert.deepEqual(await outbox(), [{ t: 'medication', op: 'UPDATE', state: 'pending', v: 2 }]);
+  });
+
+  test('a refused change: tried again, or given up', async () => {
+    await edit({ notes: 'mine' });
+    await refuse('medication', id);
+    assert.deepEqual((await listAttention(db)).map((i) => [i.state, i.stoppedThere]), [['failed', null]]);
+    await retryRefused(db, 'medication', id, T0);
+    assert.deepEqual(await all('SELECT state, attempts, last_error FROM outbox'), [{ state: 'pending', attempts: 0, last_error: null }]);
+    await discardRefused(db, 'medication', id, ctx()); // Not refused any more: left alone.
+    assert.equal((await medications.get(id)).notes, 'mine');
+    await refuse('medication', id);
+    await discardRefused(db, 'medication', id, ctx());
+    assert.equal((await medications.get(id)).notes, null);
+    assert.deepEqual(await outbox(), []);
+  });
+
+  test('a refused new medicine is given up with its schedule', async () => {
+    const m = await medications.create(randomUUID(), INPUT);
+    await addSchedule(m);
+    await refuse('medication', m.id);
+    await discardRefused(db, 'medication', m.id, ctx());
+    assert.deepEqual((await medications.list()).map((x) => x.id), [id]);
+    assert.deepEqual(await outbox(), []);
+  });
+
+  test('a refused schedule goes back to the one in the account, or away', async () => {
+    const s = await schedules.getForMedication(id);
+    await editSchedule(s, ['09:00']);
+    await refuse('schedule', sid);
+    await discardRefused(db, 'schedule', sid, ctx());
+    assert.deepEqual(times(await schedules.getForMedication(id)), ['08:00']);
+    const m = await medications.create(randomUUID(), INPUT);
+    const added = await addSchedule(m);
+    await refuse('schedule', added.id);
+    await discardRefused(db, 'schedule', added.id, ctx());
+    assert.equal(await schedules.getForMedication(m.id), null);
+    assert.equal((await medications.get(m.id)).id, m.id);
   });
 });

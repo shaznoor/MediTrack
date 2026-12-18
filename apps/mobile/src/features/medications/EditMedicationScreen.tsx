@@ -3,9 +3,10 @@ import React, { useState } from 'react';
 
 import type { Medication, UUID } from '@meditrack/types';
 
-import { Button, Text, useToast } from '../../components/ui';
+import { Button, Text } from '../../components/ui';
 import { MedicationError } from '../../data/medication-repository';
 import { changedFieldLabels, toFormValues } from '../../domain/medication';
+import { useSavedToast } from '../sync/hooks';
 import { medicationErrorMessage, useMedication, useUpdateMedication } from './hooks';
 import { MedicationForm } from './MedicationForm';
 import { MedicationLoadState } from './MedicationLoadState';
@@ -21,7 +22,7 @@ export function EditMedicationScreen({ id }: { id: UUID }) {
 
 function EditForm({ initial }: { initial: Medication }) {
   const router = useRouter();
-  const toast = useToast();
+  const saved = useSavedToast();
   const update = useUpdateMedication();
   // `base` is the version being edited. It only moves forward when the user
   // decides what to do about a conflict, never because of a background refresh.
@@ -78,7 +79,7 @@ function EditForm({ initial }: { initial: Medication }) {
           { id: base.id, version: base.version, input },
           {
             onSuccess: () => {
-              toast('Changes saved.', 'success');
+              saved('Changes saved.');
               router.back();
             },
           },

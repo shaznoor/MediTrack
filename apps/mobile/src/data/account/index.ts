@@ -57,13 +57,15 @@ export const accounts =
         remove: deleteExpoFile,
         notes,
         report: (event, details) => logger.warn(event, details),
-        attach: ({ userId, db, signal }) => {
+        attach: ({ userId, db, signal, repaired }) => {
+          useSyncState.setState({ repaired });
           const engine = createSyncEngine({
             db,
             newId: Crypto.randomUUID,
             connect: (renew) => connect(signal, renew),
             report: (event, details) => logger.warn(event, details),
-            onStatus: (status) => useSyncState.setState({ status }),
+            onStatus: (status) =>
+              useSyncState.setState(status.state === 'SYNCING' ? { status } : { status, settled: status }),
             onChanged: () => useSyncState.setState((s) => ({ changes: s.changes + 1 })),
           });
           data = {
@@ -79,7 +81,7 @@ export const accounts =
           return {
             async stop() {
               data = null;
-              useSyncState.setState({ status: null });
+              useSyncState.setState({ status: null, settled: null, repaired: null });
               await engine.stop();
             },
           };

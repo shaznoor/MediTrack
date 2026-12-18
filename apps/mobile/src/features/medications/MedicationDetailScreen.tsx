@@ -23,6 +23,8 @@ import { FORM_LABELS, formatStrength, ROUTE_LABELS } from '../../domain/medicati
 import { formatDate, formatDateTime } from '../../lib/date';
 import { useTheme } from '../../theme/useTheme';
 import { useSchedule } from '../schedules/hooks';
+import { useSavedToast } from '../sync/hooks';
+import { SyncNotices } from '../sync/SyncNotices';
 import { ScheduleSection } from '../schedules/ScheduleSection';
 import {
   isMedicationMissing,
@@ -41,6 +43,7 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const toast = useToast();
+  const saved = useSavedToast();
   const query = useMedication(id);
   const schedule = useSchedule(id).data;
   const setActive = useSetMedicationActive();
@@ -63,7 +66,7 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
       {
         onSuccess: () => {
           setConfirm(null);
-          toast(active ? 'Medication restored.' : 'Medication archived.', 'success');
+          saved(active ? 'Medication restored.' : 'Medication archived.');
         },
         onError,
       },
@@ -72,7 +75,7 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
     remove.mutate(m, {
       onSuccess: () => {
         setConfirm(null);
-        toast('Medication deleted.', 'success');
+        saved('Medication deleted.');
         router.dismissTo('/(tabs)/medications');
       },
       onError,
@@ -107,6 +110,7 @@ export function MedicationDetailScreen({ id }: { id: UUID }) {
             </Text>
           </Notice>
         ) : null}
+        <SyncNotices medicationId={m.id} />
         <MedicationIcon form={m.form} size="lg" />
         <View style={styles.heading}>
           <View style={styles.flex}>
