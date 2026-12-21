@@ -61,6 +61,8 @@ Status: **Phase 0, approved.** MVP scope is fixed by this document; anything not
 
 ## 7. History, calendar, adherence (MVP)
 
+**Status (2026-12-21):** History (records, corrections, a month view with taken/skipped/missed counts, a medication filter) shipped in Phase 7. The extended **calendar** (planned future days) and **reports** are deferred to Phase 8, a future release; per the owner's proposed defaults they show **counts only, without an adherence percentage**. See PHASE_8_DESIGN.md. The bullets below are the original Phase 0 intent.
+
 - **History:** chronological dose records per medication and overall, filterable by medication/status/date; shows snapshotted local date/time + timezone.
 - **Calendar:** month/agenda view of scheduled and logged doses (from materialized occurrences), following the active timezone mode for future dates and snapshots for past dates.
 - **Adherence reporting:** per-medication and overall taken / (taken+skipped+missed) percentages over selectable ranges (week/month/custom), computed by `domain/` (and/or SQL view) from `dose_logs`; includes counts alongside percentages so small denominators are visible. No streaks/gamification in MVP (candidate post-MVP).

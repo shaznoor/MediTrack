@@ -47,7 +47,37 @@ Deliverables: `README.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, `d
 
 Rose and soft-grey look with Poppins, after the owner's Dribbble reference, for every mobile screen. Tabs are Today, Medications and History with a central add button; Settings opens from the gear, and the Schedule tab became the day strip on Today. Today lists real scheduled times (`src/domain/day-plan.ts`, read-only, from the Phase 4 engine). History is still sample data, and recording doses stays in Phase 7. No database or reminder-planning change. Seen on Android in Expo Go, light and dark; the signed-out screens, iOS and large system text are not checked yet.
 
+## Phase 6 — Offline database and synchronization ✅ (accepted by the owner)
+
+Local SQLite per account, outbox, conflict handling and plan sync. Details: PHASE_6_DESIGN.md, PHASE_6_GATE2_DESIGN.md, PHASE_6_REPORT.md.
+
+## Phase 7 — Dose tracking and history ✅ (accepted by the owner 2026-12-21)
+
+Taken/skipped records with status history, corrections, notes, two-answer decisions, dose sync, real Today groups and a History month calendar with counts. Migration `20261219120000_dose_tracking.sql` applied to `meditrack-dev`. Pushed at `7af313f`; EAS preview build installed on the Android test phone. Not yet verified on a phone: missed doses, the two-device question; iOS untested. Details: PHASE_7_DESIGN.md.
+
+## Phase 8 — Dashboard, Calendar and Reports ⏸ DEFERRED — FUTURE RELEASE (owner decision 2026-12-21)
+
+Not completed and not cancelled: a planned future enhancement, outside the initial MVP. The full design, decisions, 18-scenario test plan, steps and start conditions are in **PHASE_8_DESIGN.md**; it must be revalidated against the accepted Phase 7 code before work resumes.
+
+Reason: the core app already has substantial functionality; the essential experience should be validated first; Today should first be made reliable on the actual Phase 7 data; calendar and advanced reports are not needed for the initial release.
+
+Deferred features: enhanced Today dashboard (daily summary), monthly calendar with planned future days, daily/weekly/monthly reports, medication-wise breakdown, historical analytics. These are not moved into any other phase without owner approval.
+
+## Current MVP work (after Phase 7)
+
+The remaining MVP work, as already listed in this roadmap (not renumbered here):
+
+- Phase 7 follow-ups: the phone checks still open (missed doses, the two-device question) and improving the existing Today experience where necessary.
+- Settings and account management (FEATURES §8; deletion/export under "Account lifecycle" below).
+- Security and privacy review (hardening below; SECURITY.md).
+- Offline synchronization and reliability verification, including Phase 5 reboot/update checks on an installed build.
+- Android and iOS installed-build testing.
+- Web landing page and deployment (below).
+- Final production-readiness checks and release preparation (DEPLOYMENT §8/§9).
+
 ## Remaining scope of the original Phase 3 — schedules, notifications, offline sync; history/calendar/adherence; web landing
+
+**Note (2026-12-21):** schedules, notifications, offline sync and dose history are done (Phases 4–7). The **Calendar** and **Adherence** items below are deferred with Phase 8 (counts only, no percentage, per PHASE_8_DESIGN.md §5). Settings completion and the web landing remain MVP work.
 
 Goal: the core reminder loop (carried from the original Phase 2 scope: medication CRUD + migrations/RLS for clinical tables, schedule/occurrence `domain/` engine with DST tests, dose materialization with immutable status history, SQLite mirror + outbox sync, local-notification reconciliation, fully-wired Today screen), then review/reporting surfaces and public web presence.
 
@@ -69,6 +99,8 @@ Goal: production release readiness.
 - **Exit criteria:** DEPLOYMENT §9 release-gate checklist fully green; explicit go/no-go approval.
 
 ## Post-MVP (not committed)
+
+Planned: **Phase 8 — Dashboard, Calendar and Reports** (deferred, designed; PHASE_8_DESIGN.md).
 
 Server push (`device_tokens` already reserved) · caregiver/dependent sharing · refill history table · barcode scan · localization rollout · streaks · web dose app. Each requires its own mini-Phase-0 (architecture amendment) before implementation.
 
