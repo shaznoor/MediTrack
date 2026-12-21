@@ -42,8 +42,8 @@ export interface NotificationGateway {
   /** Replaces any pending notification with the same identifier. */
   schedule(reminder: Reminder): Promise<void>;
   cancel(identifier: string): Promise<void>;
-  /** Removes this app's notifications already on screen. */
-  dismissShown(): Promise<void>;
+  /** Removes this app's notifications already on screen: all of them, or only these. */
+  dismissShown(only?: ReadonlySet<string>): Promise<void>;
 }
 
 export interface SyncResult {
@@ -90,13 +90,14 @@ export function createReminderReconciler(
       clearing ? [] : job.plan.reminders.map((r) => [r.identifier, r] as const),
     );
     const keep = new Set(clearing ? [] : job.plan.keep);
+    const answered = new Set(clearing ? [] : job.plan.answered);
     const pending = (await gateway.list()).filter((p) => p.identifier.startsWith(REMINDER_PREFIX));
 
     // A schedule that can't be calculated keeps what it has, soonest first, as far as it fits.
     if (!clearing && job.plan.failed.length > 0) {
       const failed = new Set(job.plan.failed);
       pending
-        .filter((p) => p.medicationId && failed.has(p.medicationId) && !keep.has(p.identifier))
+        .filter((p) => p.medicationId && failed.has(p.medicationId) && !keep.has(p.identifier) && !answered.has(p.identifier))
         .sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
         .slice(0, Math.max(0, gateway.max - wanted.size))
         .forEach((p) => keep.add(p.identifier));
@@ -110,6 +111,8 @@ export function createReminderReconciler(
       }
     }
     if (job === 'clear') await gateway.dismissShown().catch(() => undefined);
+    // A reminder still on screen for a dose that is recorded would look like it has to be taken again.
+    if (answered.size > 0) await gateway.dismissShown(answered).catch(() => undefined);
 
     if (!clearing) {
       const all = !verified || exact !== job.access.exact;

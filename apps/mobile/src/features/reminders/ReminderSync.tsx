@@ -4,12 +4,13 @@ import { AppState } from 'react-native';
 
 import { notificationGateway } from '../../data/notification-gateway';
 import { createReminderReconciler } from '../../data/reminder-reconciler';
-import { schedulesOf } from '../../data/repositories';
 import { ScheduleError } from '../../data/schedule-repository';
 import { planReminders } from '../../domain/reminder-plan';
 import { getDeviceTimezone } from '../../lib/date';
 import { logger } from '../../lib/logger';
 import { useAuthStore } from '../../stores/auth-store';
+import { recordsDoses, schedulesOf } from '../../data/repositories';
+import { useAnsweredDoses } from '../doses/hooks';
 import { activeSchedulesKey } from '../schedules/hooks';
 import { useReminderHealth } from './health';
 import { useNotificationAccess } from './hooks';
@@ -42,6 +43,7 @@ export function ReminderSync() {
     staleTime: 0,
     retry: false,
   });
+  const answers = useAnsweredDoses(notificationGateway.supported);
   // Moves on every reopening, so the window, device timezone and passed doses are worked out again.
   const [opened, setOpened] = useState(() => ({ now: Date.now(), device: getDeviceTimezone() }));
 
@@ -73,6 +75,9 @@ export function ReminderSync() {
 
   const sources = active.data;
   const allowed = access.data;
+  // If they can't be read, every dose is reminded of: one too many is better than one missing.
+  const answered = answers.data;
+  const waitForAnswers = recordsDoses && !answered && !answers.error;
   useEffect(() => {
     if (!notificationGateway.supported) return;
     // Only the user's own sign-out clears. While loading, when schedules can't be
@@ -82,18 +87,19 @@ export function ReminderSync() {
       if (!sessionEnded) void reconciler.submit('clear');
       return;
     }
-    if (status !== 'authenticated' || !sources || !allowed || !home) return;
+    if (status !== 'authenticated' || !sources || !allowed || !home || waitForAnswers) return;
     const plan = planReminders({
       sources,
       zones: { home, device: opened.device },
       now: Math.max(opened.now, Date.now()),
       showNames: showNames ?? false,
       limit: notificationGateway.limit,
+      answered,
     });
     unplanned = plan.failed.length;
     if (unplanned > 0) logger.warn('reminder_plan_failed', { count: unplanned });
     void reconciler.submit({ plan, access: allowed });
-  }, [status, sessionEnded, sources, allowed, home, showNames, opened]);
+  }, [status, sessionEnded, sources, allowed, home, showNames, opened, answered, waitForAnswers]);
 
   return null;
 }

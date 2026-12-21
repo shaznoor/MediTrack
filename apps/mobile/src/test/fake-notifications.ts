@@ -11,6 +11,8 @@ export function createFakeNotifications(limit = 50, max = 64) {
   /** Alarms really set; on Android this can be fewer than `pending`. */
   const alarms = new Map<string, number>();
   const calls: string[] = [];
+  /** On the user's screen now. */
+  const shown = new Set<string>();
   let access: NotificationAccess = { allowed: true, fix: 'none', exact: true };
   let afterRequest: NotificationAccess = access;
   let failOn: (id: string) => boolean = () => false;
@@ -59,13 +61,17 @@ export function createFakeNotifications(limit = 50, max = 64) {
       pending.delete(id);
       alarms.delete(id);
     },
-    dismissShown: async () => void calls.push('dismissShown'),
+    dismissShown: async (only) => {
+      if (!only) calls.push('dismissShown');
+      for (const id of shown) if (!only || only.has(id)) shown.delete(id);
+    },
   };
 
   return {
     gateway,
     pending,
     alarms,
+    shown,
     calls,
     count: (prefix: string) => calls.filter((c) => c.startsWith(prefix)).length,
     mostPending: () => mostPending,

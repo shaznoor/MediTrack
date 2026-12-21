@@ -1,6 +1,6 @@
 # Phase 7 — Dose tracking and history: design report, revision 2
 
-Date: 2026-12-18 · Based on commit `a32915f` · Status: **approved with all twelve recommendations. Steps 1 to 3 are done; nothing is applied to a hosted project.**
+Date: 2026-12-18 · Based on commit `a32915f` · Status: **approved with all twelve recommendations. Steps 1 to 5 are done; the migration is applied to `meditrack-dev`.**
 
 > **Step 1, 2026-12-18.** Migration `20261219120000_dose_tracking.sql` and its tests (`supabase/tests/plans-api.mjs`, `doses-api.mjs`). Tightened since the approved draft: made-up timezones such as "Mars+3", which Postgres accepts, are refused; plans sent from a phone are checked for impossible dates, repeated times, unknown weekdays and size; the time of a conflict decision is checked like any answer. All tests of rules go through the API or as the database owner in the two files above, so the planned `doses_security.sql` isn't needed. **Appendix B is the migration file itself from now on.**
 >
@@ -22,6 +22,12 @@ Date: 2026-12-18 · Based on commit `a32915f` · Status: **approved with all twe
 > - A rescued dose whose place in the queue can't be read is sent as new. The server then compares it, and nothing is overwritten unasked.
 > - Limits: schedule changes made offline just before the medicine is deleted offline aren't sent separately. A phone that tracked doses for more than 30 days before its first sync may show older missed doses that other phones don't, because the server goes back 30 days. If the server is restored from a backup, a phone keeps showing a newer answer that the server lost.
 > - The question about two answers can be decided in code only; its screen comes in step 6.
+
+> **Step 5, 2026-12-21.** The migration is on `meditrack-dev`. Today shows the day's doses as Due, Upcoming, Taken, Skipped and Missed, with Taken, Skip and Undo on each card (`features/doses/`, `features/today/TodayScreen.tsx`). An answered dose gets no reminder, and one already shown is removed (`domain/reminder-plan.ts`, `data/reminder-reconciler.ts`). Tests: 4 in `reminders`, 11 on Today in `offline.test.tsx`, 1 in `sync-doses`. Checked on the Android phone: Upcoming, Due, Taken, Skip, Undo, the server copy with every answer in its history, and no 12:30 reminder after the dose was skipped. Notes:
+> - Doses planned on the first day before the app started recording are shown under "Earlier today" and are never called missed.
+> - Fixed from step 4: if the server's answer left a dose out, the phone sent it again forever. The sync run now stops and the dose waits.
+> - Other days still show only the plan. A dose shown as Missed was tested only in screen tests, not on the phone.
+> - The phone build was made on this computer from the Phase 6 build with today's app code and a test signature, so it replaced the installed app.
 
 Sections 1 to 14 are the report as approved.
 

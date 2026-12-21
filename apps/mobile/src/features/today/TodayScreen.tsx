@@ -16,13 +16,15 @@ import {
   Skeleton,
   Text,
 } from '../../components/ui';
-import { syncNow } from '../../data/repositories';
 import { addDays, planDay, type PlannedDose } from '../../domain/day-plan';
 import { FORM_LABELS, formatStrength } from '../../domain/medication';
-import { localDateOf } from '../../domain/timezone';
+import { localDateOf, localTimeOf } from '../../domain/timezone';
+import { recordsDoses, syncNow } from '../../data/repositories';
 import { formatDay } from '../../lib/date';
 import { useAuthStore } from '../../stores/auth-store';
 import { useTheme } from '../../theme/useTheme';
+import { DoseCard } from '../doses/DoseCard';
+import { doseErrorMessage, useTodaysDoses } from '../doses/hooks';
 import { useMedications } from '../medications/hooks';
 import { MedicationCard } from '../medications/MedicationCard';
 import { Notice } from '../medications/Notice';
@@ -32,7 +34,15 @@ import { DayStrip } from './DayStrip';
 
 const DAYS_AHEAD = 14;
 
-/** What is scheduled on a chosen day. Read-only: nothing here records a dose. */
+const GROUPS = [
+  { state: 'due', title: 'Due' },
+  { state: 'upcoming', title: 'Upcoming' },
+  { state: 'taken', title: 'Taken' },
+  { state: 'skipped', title: 'Skipped' },
+  { state: 'missed', title: 'Missed' },
+] as const;
+
+/** Today's doses to record, and what is planned on the days after. */
 export function TodayScreen() {
   const router = useRouter();
   const zones = useZones();
@@ -43,6 +53,7 @@ export function TodayScreen() {
 
   const schedules = useActiveSchedules();
   const medications = useMedications();
+  const doses = useTodaysDoses(today);
 
   // Left open past midnight, the list moves on to the new day.
   const day = picked && picked >= today ? picked : today;
@@ -63,8 +74,42 @@ export function TodayScreen() {
   const refresh = () => {
     setRefreshing(true);
     void syncNow()
-      .then(() => Promise.all([schedules.refetch(), medications.refetch()]))
+      .then(() =>
+        Promise.all([schedules.refetch(), medications.refetch(), recordsDoses && doses.refetch()]),
+      )
       .finally(() => setRefreshing(false));
+  };
+  // If doses can't be read, at least the plan is shown.
+  const recorded = day === today && recordsDoses ? doses.data : undefined;
+  const loading = day === today && recordsDoses && !doses.data && !doses.error;
+  // The day doses began to be recorded: what was planned before that has no answer and isn't missed.
+  const since = recorded && Date.parse(recorded.trackedSince);
+  const earlier =
+    since && localDateOf(since, device) === today
+      ? (plan?.doses.filter(
+          (d) =>
+            d.time <= localTimeOf(since, device) &&
+            !recorded.doses.some((r) => r.occurrenceId === d.occurrenceId),
+        ) ?? [])
+      : [];
+  const failed = recorded ? recorded.failed : (plan?.failed ?? 0);
+  const openMedication = (id: string) =>
+    router.push({ pathname: '/medication/[id]', params: { id } });
+  /** A dose of the plan, with nothing to record. */
+  const planned = (dose: PlannedDose) => {
+    const m = details.get(dose.medicationId);
+    const strength = m && formatStrength(m);
+    return (
+      <MedicationCard
+        key={dose.occurrenceId}
+        form={m?.form ?? null}
+        overline={dose.label ?? (m?.form ? FORM_LABELS[m.form] : null)}
+        title={strength ? `${dose.name}, ${strength}` : dose.name}
+        onPress={() => openMedication(dose.medicationId)}
+      >
+        <DoseTime dose={dose} />
+      </MedicationCard>
+    );
   };
   const dayName = day === today ? `Today, ${formatDay(day)}` : formatDay(day, true);
 
@@ -73,7 +118,9 @@ export function TodayScreen() {
       inTabs
       title={name ? `Hey, ${name}` : 'Hello'}
       leading={name ? <Avatar name={name} /> : undefined}
-      right={<IconButton icon="settings" label="Settings" onPress={() => router.push('/settings')} />}
+      right={
+        <IconButton icon="settings" label="Settings" onPress={() => router.push('/settings')} />
+      }
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
     >
       <View style={styles.page}>
@@ -84,7 +131,9 @@ export function TodayScreen() {
         <DayStrip days={days} selected={day} onSelect={setPicked} />
 
         <View style={[styles.inset, styles.list]}>
-          <SectionHeader title="Scheduled" />
+          {recorded && recorded.doses.length + earlier.length > 0 ? null : (
+            <SectionHeader title="Scheduled" />
+          )}
           {plan && schedules.error ? (
             <Notice title="This may be out of date">
               <Text variant="caption" color="secondary">
@@ -92,36 +141,58 @@ export function TodayScreen() {
               </Text>
             </Notice>
           ) : null}
-          {plan && plan.failed > 0 ? (
+          {!loading && failed > 0 ? (
             <Notice title="Some times may be missing">
               <Text variant="caption" color="secondary">
                 A schedule couldn’t be worked out. Open your medications to check it.
               </Text>
             </Notice>
           ) : null}
-          {plan ? (
-            plan.doses.length > 0 ? (
-              plan.doses.map((dose) => {
-                const m = details.get(dose.medicationId);
-                const strength = m && formatStrength(m);
-                return (
-                  <MedicationCard
-                    key={dose.occurrenceId}
-                    form={m?.form ?? null}
-                    overline={dose.label ?? (m?.form ? FORM_LABELS[m.form] : null)}
-                    title={strength ? `${dose.name}, ${strength}` : dose.name}
-                    onPress={() =>
-                      router.push({
-                        pathname: '/medication/[id]',
-                        params: { id: dose.medicationId },
-                      })
-                    }
-                  >
-                    <DoseTime dose={dose} />
-                  </MedicationCard>
+          {day === today && plan && plan.doses.length > 0 && !recorded && !loading ? (
+            <Notice
+              title={recordsDoses ? 'Doses can’t be recorded right now' : 'This is a preview'}
+            >
+              <Text variant="caption" color="secondary">
+                {recordsDoses
+                  ? doseErrorMessage(doses.error)
+                  : 'Doses are recorded in the phone app.'}
+              </Text>
+            </Notice>
+          ) : null}
+          {recorded && recorded.doses.length + earlier.length > 0 ? (
+            <>
+              {GROUPS.map(({ state, title }) => {
+                const group = recorded.doses.filter((d) => d.state === state);
+                return group.length === 0 ? null : (
+                  <View key={state} style={styles.list}>
+                    <SectionHeader title={title} />
+                    {group.map((dose) => (
+                      <DoseCard
+                        key={dose.occurrenceId}
+                        dose={dose}
+                        today={today}
+                        deviceZone={device}
+                        instructions={details.get(dose.medicationId)?.instructions ?? null}
+                        onPress={() => openMedication(dose.medicationId)}
+                      />
+                    ))}
+                  </View>
                 );
-              })
-            ) : plan.failed > 0 ? null : medications.data?.length === 0 ? (
+              })}
+              {earlier.length > 0 ? (
+                <View style={styles.list}>
+                  <SectionHeader title="Earlier today" />
+                  <Text variant="caption" color="secondary">
+                    Planned before doses were recorded in this app.
+                  </Text>
+                  {earlier.map(planned)}
+                </View>
+              ) : null}
+            </>
+          ) : plan && !loading ? (
+            !recorded && plan.doses.length > 0 ? (
+              plan.doses.map(planned)
+            ) : failed > 0 ? null : medications.data?.length === 0 ? (
               <EmptyState
                 icon="pill"
                 title="Add your first medication"

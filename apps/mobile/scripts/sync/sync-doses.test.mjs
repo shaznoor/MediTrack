@@ -482,6 +482,17 @@ describe('answers', () => {
     assert.deepEqual([dose.state, history.length], ['taken', 2]);
   });
 
+  test('an answer that leaves a dose out ends the run; the dose waits', async () => {
+    await shared();
+    await say(a, 1, '08:10', SKIPPED);
+    a.network = ({ what, go }) => (/sync_doses/.test(what) ? new Response('[]', { status: 200 }) : go());
+    a.calls.length = 0;
+    const status = await a.sync();
+    assert.deepEqual([status.stopped, status.waiting, a.calls.filter((c) => c.endsWith('sync_doses')).length], ['server', 1, 1]);
+    a.network = online;
+    assert.equal((await a.sync()).state, 'SUCCESS');
+  });
+
   test('what the server refuses is kept and reported without details', async () => {
     await shared();
     await say(a, 1, '08:10', SKIPPED);

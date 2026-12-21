@@ -3,6 +3,7 @@ import type {
   DoseLog,
   DoseStatusHistory,
   ISODate,
+  ISODateTime,
   PlannedOccurrence,
   UUID,
 } from '@meditrack/types';
@@ -70,13 +71,21 @@ export interface DayCounts {
   missed: number;
 }
 
+/** An answered dose, as far as reminders need it. */
+export type AnsweredDose = Pick<
+  PlannedOccurrence,
+  'occurrenceId' | 'medicationId' | 'scheduledLocalDate' | 'scheduledLocalTime'
+>;
+
 /** What the user says about a dose. The id and the moment are added where it is stored. */
 export type NewAnswer = Pick<DoseAnswer, 'status' | 'takenAt' | 'note'>;
 
 /** Days are planned dates, except `today`, which is the day on this phone's clock. */
 export interface DoseRepository {
   /** Today's doses, and any of yesterday's that are still due. */
-  today(): Promise<DayOfDoses>;
+  today(): Promise<DayOfDoses & { trackedSince: ISODateTime }>;
+  /** Taken or skipped, planned for around now. */
+  answered(): Promise<AnsweredDose[]>;
   /** One planned date of the past or today, for History. */
   day(date: ISODate, medicationId?: UUID): Promise<DayOfDoses>;
   /** Only dates with something to count. Both dates included. */
@@ -97,6 +106,7 @@ const unsupported = () => Promise.reject(new DoseError('unsupported'));
 /** For the web preview, which has no database of its own to work doses out with. */
 export const noDoses: DoseRepository = {
   today: unsupported,
+  answered: unsupported,
   day: unsupported,
   counts: unsupported,
   medications: unsupported,

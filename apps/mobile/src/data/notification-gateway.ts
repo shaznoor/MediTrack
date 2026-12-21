@@ -117,11 +117,14 @@ export const notificationGateway: NotificationGateway = {
     });
   },
   cancel: (identifier) => Notifications.cancelScheduledNotificationAsync(identifier),
-  async dismissShown() {
+  async dismissShown(only) {
     const shown = await Notifications.getPresentedNotificationsAsync();
     await Promise.all(
       shown
-        .filter((n) => n.request.identifier.startsWith(REMINDER_PREFIX))
+        .filter(
+          ({ request: { identifier } }) =>
+            identifier.startsWith(REMINDER_PREFIX) && (!only || only.has(identifier)),
+        )
         .map((n) => Notifications.dismissNotificationAsync(n.request.identifier)),
     );
   },

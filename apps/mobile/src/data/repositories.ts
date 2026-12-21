@@ -30,6 +30,9 @@ const remote: LocalRepositories = {
   doses: noDoses,
 };
 
+/** False in the web preview, which keeps no doses. */
+export const recordsDoses = accounts !== null;
+
 type Failure = typeof MedicationError | typeof ScheduleError | typeof DoseError;
 
 async function run<T>(
@@ -82,6 +85,7 @@ export function dosesOf(userId: UUID | undefined): DoseRepository {
   const ask = <T>(job: (r: DoseRepository) => Promise<T>) => run(userId, DoseError, (r) => job(r.doses));
   return {
     today: () => ask((r) => r.today()),
+    answered: () => ask((r) => r.answered()),
     day: (date, medicationId) => ask((r) => r.day(date, medicationId)),
     counts: (from, to, medicationId) => ask((r) => r.counts(from, to, medicationId)),
     medications: () => ask((r) => r.medications()),

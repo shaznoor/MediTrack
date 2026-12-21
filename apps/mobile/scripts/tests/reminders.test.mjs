@@ -161,6 +161,60 @@ test('plan: clock changes use the engine’s shifted time', () => {
   assert.equal(iso(p.reminders[1]), '2026-03-09T06:30:00.000Z');
 });
 
+const answeredOf = (s, date, time) => {
+  const [o] = generateOccurrences({ ...s, zones: KOLKATA, from: date, to: date }).occurrences.filter((x) => x.scheduledLocalTime === time);
+  return { occurrenceId: o.occurrenceId, medicationId: o.medicationId, scheduledLocalDate: date, scheduledLocalTime: time };
+};
+
+test('plan: an answered dose has no reminder, and its place goes to a later one', () => {
+  const s = source(1, ['14:00', '20:00']);
+  const done = answeredOf(s, '2026-01-05', '20:00');
+  const before = plan([s]);
+  const p = plan([s], { answered: [done] });
+  const id = P.reminderId(done.occurrenceId);
+  assert.ok(idsOf(before).includes(id) && !idsOf(p).includes(id));
+  assert.deepEqual(p.answered, [id]);
+  assert.equal(p.reminders.length, before.reminders.length);
+  assert.deepEqual(idsOf(before).filter((x) => !idsOf(p).includes(x)), [id]);
+});
+
+test('plan: the same dose of a schedule that was made again has no reminder either', () => {
+  const old = source(1, ['20:00']);
+  const again = source(1, ['20:00']);
+  again.schedule.slots[0].id = uuid('c', 999);
+  const done = answeredOf(old, '2026-01-05', '20:00');
+  const p = plan([again], { answered: [done] });
+  assert.equal(iso(doses(p)[0]), '2026-01-06T14:30:00.000Z');
+  assert.equal(p.answered.length, 2);
+  // Another medicine at that time is another dose.
+  assert.equal(iso(doses(plan([source(2, ['20:00'])], { answered: [done] }))[0]), '2026-01-05T14:30:00.000Z');
+});
+
+test('sync: an answered dose: its late reminder is cancelled and removed from the screen, others stay', async () => {
+  const f = phone();
+  const s = source(1, ['11:30', '20:00']);
+  await f.sync(plan([s], { now: Date.parse('2026-01-05T05:00:00Z') }));
+  const done = answeredOf(s, '2026-01-05', '11:30');
+  const id = P.reminderId(done.occurrenceId);
+  f.shown.add(id).add('med-reminder:other').add('something-else');
+  await f.sync(plan([s], { now: Date.parse('2026-01-05T06:10:00Z') }));
+  assert.ok(f.pending.has(id) && f.shown.has(id)); // Due, not answered.
+  await f.sync(plan([s], { now: Date.parse('2026-01-05T06:10:00Z'), answered: [done] }));
+  assert.ok(!f.pending.has(id));
+  assert.deepEqual([...f.shown], ['med-reminder:other', 'something-else']);
+});
+
+test('sync: answered, and its schedule can’t be calculated: that reminder still goes', async () => {
+  const f = phone();
+  const s = source(1, ['20:00']);
+  await f.sync(plan([s]));
+  const done = answeredOf(s, '2026-01-05', '20:00');
+  const size = f.pending.size;
+  await f.sync(plan([source(1, ['nonsense'])], { answered: [done] }));
+  assert.ok(!f.pending.has(P.reminderId(done.occurrenceId)));
+  assert.ok(f.pending.size >= size - 2);
+});
+
 test('payload: only well-formed data is accepted', () => {
   const good = plan([source(1, ['20:00'])]).reminders;
   for (const r of good) assert.deepEqual(P.parseReminderPayload(JSON.parse(JSON.stringify(r.data))), r.data);

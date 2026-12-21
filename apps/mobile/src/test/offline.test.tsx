@@ -139,10 +139,34 @@ jest.mock('../data/sync/gateway', () => {
         online();
         return { user_id: userId, server_time: '2026-01-01T00:00:00+00:00', full: true, ...mockServer[userId] };
       },
-      sendDoses: async () => (online(), []),
+      // Nothing is stored here, so every answer goes on waiting.
+      sendDoses: async (doses: { occurrence_id: string }[]) => {
+        online();
+        return doses.map((d) => ({ occurrence_id: d.occurrence_id, result: 'refused', why: 'later', dose: null }));
+      },
+      // As the server does by itself: the plan of everything it has.
       pullDoses: async (after: number) => {
         online();
-        return { user_id: userId, last: after, next: after, more: false, tracking_from: null, tracking_zone: null, items: [] };
+        const { medicationPlan, schedulePlan } = jest.requireActual('../domain/doses');
+        const { scheduleFromRow } = jest.requireActual('../data/schedule-repository');
+        const { medicationFromRow } = jest.requireActual('../data/medication-repository');
+        const { medications, schedules } = mockServer[userId]!;
+        const plan = (entity: string, x: { id: string; version: number; medicationId?: string }, content: object) => ({
+          kind: 'plan',
+          item: {
+            user_id: userId, entity, entity_id: x.id, medication_id: x.medicationId ?? x.id, version: x.version, part: 0,
+            valid_from: x.version === 1 ? '2026-01-01T00:00:00+00:00' : new Date().toISOString(), zone: 'UTC', content,
+          },
+        });
+        const items = [
+          ...medications.map((x) => medicationFromRow(x)).map((m) => plan('medication', m, medicationPlan(m))),
+          ...schedules.map((x) => scheduleFromRow(x)).map((s) => plan('schedule', s, schedulePlan(s))),
+        ];
+        const last = items.reduce((n, x) => n + x.item.version, 0);
+        return {
+          user_id: userId, last, next: last, more: false, tracking_from: null, tracking_zone: null,
+          items: after < last ? items : [],
+        };
       },
       startTracking: async () => online(),
     }),
@@ -181,6 +205,7 @@ beforeEach(() => {
   setAuth({ status: 'authenticated', user: { id: USER }, profile: PROFILE, isAnonymous: false, sessionEnded: false });
 });
 afterEach(async () => {
+  jest.useRealTimers();
   await act(async () => setAuth({ status: 'unauthenticated', user: null, profile: null }));
   await accounts!.close();
   queries.clear();
@@ -593,5 +618,162 @@ describe('what the user is told', () => {
     await show(<SyncSection />);
     expect(screen.getByText('Stopped')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
+  });
+});
+
+describe('doses on Today', () => {
+  /** Only the clock stands still; timers run as usual. */
+  const clock = (text: string) =>
+    jest.useFakeTimers({
+      now: new Date(`2026-01-05T${text}:00Z`),
+      doNotFake: [
+        'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate',
+        'nextTick', 'queueMicrotask', 'performance', 'hrtime', 'requestAnimationFrame', 'cancelAnimationFrame',
+        'requestIdleCallback', 'cancelIdleCallback',
+      ],
+    });
+  const reopen = () => act(async () => onAppState.forEach((f) => f('active')));
+  const firstReminder = () =>
+    [...mockPhone.pending.values()].filter((p) => !p.identifier.endsWith('keep-going')).map((p) => new Date(p.at!).toISOString().slice(0, 16)).sort()[0];
+  const today = async (time: string) => {
+    clock(time);
+    await open();
+    await idle();
+    return show(<TodayScreen />);
+  };
+
+  test('a dose goes from upcoming to due to missed by the clock alone', async () => {
+    await today('07:00');
+    expect(await screen.findByText('Upcoming')).toBeTruthy();
+    expect(screen.queryByText('Due')).toBeNull();
+    clock('08:30');
+    await reopen();
+    expect(await screen.findByText('Due')).toBeTruthy();
+    clock('10:01');
+    await reopen();
+    expect(await screen.findByText('Missed')).toBeTruthy();
+    expect(screen.queryByText('Due')).toBeNull();
+  });
+
+  test('offline: taken with one tap, kept on the phone, and taken back', async () => {
+    const view = await today('08:05');
+    mockOnline = false;
+    await press('Taken, Placebex, 20 mg, 08:00');
+    expect(await screen.findByText('Taken at 08:05')).toBeTruthy();
+    expect(screen.queryByText('Due')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Skip/ })).toBeNull();
+    expect(await accounts!.unsent()).toBe(1);
+
+    // Still there after leaving and coming back.
+    await view.unmount();
+    await show(<TodayScreen />);
+    expect(await screen.findByText('Taken at 08:05')).toBeTruthy();
+
+    await press(/^Undo/);
+    expect(await screen.findByText('Due')).toBeTruthy();
+    await press(/^Skip/);
+    expect(await screen.findByRole('button', { name: /Placebex.*Skipped/ })).toBeTruthy();
+    const [dose] = (await openData()!.doses.today()).doses;
+    const { history } = await openData()!.doses.get(dose!.occurrenceId);
+    expect(history.map((h) => h.toStatus)).toEqual(['taken', 'pending', 'skipped']);
+  });
+
+  test('pressing a dose opens the medication and records nothing', async () => {
+    await today('08:05');
+    await press(/^Placebex/);
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/medication/[id]', params: { id: MED } });
+    expect(await accounts!.unsent()).toBe(0);
+  });
+
+  test('first use in the afternoon: the morning is shown as planned, not as missed', async () => {
+    await today('14:00');
+    expect(await screen.findByText('Earlier today')).toBeTruthy();
+    expect(screen.getByText('08:00')).toBeTruthy();
+    expect(screen.queryByText('Missed')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Taken|Skip)/ })).toBeNull();
+    // The next day is a normal one.
+    clock('14:00');
+    jest.setSystemTime(new Date('2026-01-06T14:00:00Z'));
+    await reopen();
+    expect(await screen.findByText('Missed')).toBeTruthy();
+    expect(screen.queryByText('Earlier today')).toBeNull();
+  });
+
+  test('two quick taps record one answer', async () => {
+    await today('08:05');
+    const button = await screen.findByRole('button', { name: /^Taken/ });
+    await act(async () => {
+      void fireEvent.press(button);
+      void fireEvent.press(button);
+    });
+    expect(await screen.findByText(/Taken at/)).toBeTruthy();
+    const [dose] = (await openData()!.doses.today()).doses;
+    expect((await openData()!.doses.get(dose!.occurrenceId)).history).toHaveLength(1);
+    expect(screen.queryByText(/recorded somewhere else/)).toBeNull();
+  });
+
+  test('taken early: no reminder for it, the others stay; taken back, it returns', async () => {
+    await today('07:30');
+    await waitFor(() => expect(firstReminder()).toBe('2026-01-05T08:00'));
+    const before = mockPhone.pending.size;
+    await press(/^Taken/);
+    await waitFor(() => expect(firstReminder()).toBe('2026-01-06T08:00'));
+    expect(mockPhone.pending.size).toBe(before - 1);
+    await press(/^Undo/);
+    await waitFor(() => expect(firstReminder()).toBe('2026-01-05T08:00'));
+  });
+
+  test('recording a dose removes its reminder from the screen, and no other', async () => {
+    await today('08:05');
+    const [dose] = (await openData()!.doses.today()).doses;
+    const own = `med-reminder:${dose!.occurrenceId}`;
+    mockPhone.shown.add(own).add('med-reminder:another');
+    await press(/^Skip/);
+    await waitFor(() => expect([...mockPhone.shown]).toEqual(['med-reminder:another']));
+  });
+
+  test('a new time for the medicine shows on Today at once', async () => {
+    await today('07:00');
+    await screen.findByText('08:00');
+    const s = (await openData()!.schedules.getForMedication(MED))!;
+    await act(async () => {
+      await openData()!.schedules.setActive(s, false);
+      await queries.invalidateQueries({ queryKey: ['schedules', USER, 'active'] });
+    });
+    expect(await screen.findByText('Nothing scheduled')).toBeTruthy();
+  });
+
+  test('other days are a plan: nothing can be recorded there', async () => {
+    await today('08:05');
+    await screen.findByText('Due');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Tuesday 6 January' }));
+    expect(await screen.findByText('Placebex, 20 mg')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^(Taken|Skip|Undo)/ })).toBeNull();
+  });
+
+  test('if doses can’t be read, the plan is still shown and every reminder stays', async () => {
+    clock('07:00');
+    await open();
+    await idle();
+    const { doses } = openData()!;
+    const broken = jest.spyOn(doses, 'today').mockRejectedValue(new Error('x'));
+    const answered = jest.spyOn(doses, 'answered').mockRejectedValue(new Error('x'));
+    await show(<TodayScreen />);
+    expect(await screen.findByText('Doses can’t be recorded right now')).toBeTruthy();
+    expect(screen.getByText('08:00')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Taken/ })).toBeNull();
+    await waitFor(() => expect(firstReminder()).toBe('2026-01-05T08:00'));
+    broken.mockRestore();
+    answered.mockRestore();
+  });
+
+  test('answered differently on two devices: said on the dose, without buttons', async () => {
+    await today('08:05');
+    const [dose] = (await openData()!.doses.today()).doses;
+    const spy = jest.spyOn(openData()!.doses, 'today').mockResolvedValue({ doses: [{ ...dose!, question: true }], failed: 0, trackedSince: T0 });
+    await reopen();
+    expect(await screen.findByText(/Recorded differently on another device/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^(Taken|Skip|Undo)/ })).toBeNull();
+    spy.mockRestore();
   });
 });

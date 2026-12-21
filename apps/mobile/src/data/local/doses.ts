@@ -202,8 +202,30 @@ export function createDoseRepository(
             (d) => d.state === 'due' || localDateOf(Date.parse(d.scheduledAt), device) === today,
           ),
           failed: due.failed.length,
+          trackedSince: due.tracking.from,
         };
       }),
+
+    answered: () =>
+      write(
+        'answered',
+        async (w, ctx) => {
+          const today = localDateOf(Date.parse(ctx.at), 'UTC');
+          const rows = await w.all<{ id: UUID; medication: UUID; date: ISODate; time: string }>(
+            `SELECT occurrence_id AS id, medication_id AS medication, scheduled_local_date AS date, scheduled_local_time AS time
+             FROM dose_logs WHERE status <> 'pending' AND scheduled_local_date BETWEEN ? AND ? ORDER BY occurrence_id`,
+            addDays(today, -3),
+            addDays(today, 3),
+          );
+          return rows.map((r) => ({
+            occurrenceId: r.id,
+            medicationId: r.medication,
+            scheduledLocalDate: r.date,
+            scheduledLocalTime: r.time,
+          }));
+        },
+        { changes: false },
+      ),
 
     day: (date, medicationId) =>
       read('day', async (w, due, now) => {

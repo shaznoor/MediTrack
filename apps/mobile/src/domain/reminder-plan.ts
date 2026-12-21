@@ -3,7 +3,7 @@
  * or Supabase. Times come only from the scheduling engine; nothing here
  * calculates recurrence, timezones or clock changes.
  */
-import type { Medication, ScheduleWithSlots, UUID } from '@meditrack/types';
+import type { Medication, PlannedOccurrence, ScheduleWithSlots, UUID } from '@meditrack/types';
 
 import {
   effectiveTimezone,
@@ -59,6 +59,8 @@ export interface ReminderPlan {
   keep: string[];
   /** Medications whose schedule could not be calculated; the others are unaffected. */
   failed: UUID[];
+  /** Already taken or skipped: not to be shown any more, either. */
+  answered?: string[];
 }
 
 export const reminderId = (occurrenceId: UUID) => `${REMINDER_PREFIX}${occurrenceId}`;
@@ -70,6 +72,7 @@ export function planReminders({
   showNames,
   limit,
   windowDays = REMINDER_WINDOW_DAYS,
+  answered = [],
 }: {
   sources: readonly ReminderSource[];
   zones: TimezoneContext;
@@ -78,7 +81,17 @@ export function planReminders({
   /** Most notifications to hold at once, including the "keep going" one. */
   limit: number;
   windowDays?: number;
+  /** Doses that were taken or skipped. */
+  answered?: readonly Pick<
+    PlannedOccurrence,
+    'occurrenceId' | 'medicationId' | 'scheduledLocalDate' | 'scheduledLocalTime'
+  >[];
 }): ReminderPlan {
+  // The same medicine, date and time is the same dose, even if its schedule was deleted and made again.
+  const keyOf = (d: (typeof answered)[number]) =>
+    `${d.medicationId} ${d.scheduledLocalDate} ${d.scheduledLocalTime}`;
+  const done = new Set(answered.map(keyOf));
+  const finished = new Set(answered.map((d) => reminderId(d.occurrenceId)));
   const end = now + windowDays * DAY;
   const due: { at: number; name: string; occurrence: ScheduledOccurrence }[] = [];
   const keep: string[] = [];
@@ -98,6 +111,10 @@ export function planReminders({
       });
       for (const occurrence of occurrences) {
         const at = Date.parse(occurrence.scheduledAt);
+        if (done.has(keyOf(occurrence))) {
+          finished.add(reminderId(occurrence.occurrenceId));
+          continue;
+        }
         if (at > end) moreLater = true;
         else if (at > now + MIN_LEAD) due.push({ at, name: medication.name, occurrence });
         else if (at > now - LATE) keep.push(reminderId(occurrence.occurrenceId));
@@ -139,7 +156,7 @@ export function planReminders({
       data: { v: 1, kind: 'keep-going', at: last ? last.at + MINUTE : end },
     });
   }
-  return { reminders, keep, failed };
+  return { reminders, keep, failed, answered: [...finished] };
 }
 
 /** "08:00", or "08:00 home time" when the clock on this phone will show something else. */

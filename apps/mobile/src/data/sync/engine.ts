@@ -317,6 +317,8 @@ export function createSyncEngine({
       const doses = await takeDoses(db, at, enough);
       if (doses.length === 0) return changed;
       const results = await orStop(ask((g) => g.sendDoses(doses)));
+      // Every dose gets an answer. Without one it would be sent again and again.
+      if (doses.some((d) => !results.some((r) => r.occurrence_id === d.occurrence_id))) throw new Stop('server');
       const { refused } = await takeDoseResults(db, results, context(), random());
       if (refused > 0) report('sync_refused', { kind: 'invalid', entity: 'dose' });
       for (const { result, occurrence_id: id } of results) {

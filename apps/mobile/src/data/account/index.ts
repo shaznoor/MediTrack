@@ -11,6 +11,7 @@ import { getSupabaseClient } from '../../lib/supabase';
 import { LocalDatabaseError } from '../local/database';
 import { deleteExpoFile, openExpoDriver } from '../local/expo-driver';
 import { readProfile, writeProfile } from '../local/profile';
+import { getDeviceTimezone } from '../../lib/date';
 import { createLocalRepositories, type LocalRepositories } from '../local/repositories';
 import { createSyncEngine, type Connection, type SyncEngine } from '../sync/engine';
 import { createServerGateway } from '../sync/gateway';
@@ -74,6 +75,7 @@ export const accounts =
             ...createLocalRepositories({
               db,
               newId: Crypto.randomUUID,
+              zone: getDeviceTimezone,
               onSaved: () => void engine.request(),
               onError: (kind, op) => logger.warn('local_db_error', { kind, op }),
             }),
