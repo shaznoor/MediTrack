@@ -56,6 +56,14 @@ export const profileService = {
     return retry;
   },
 
+  /**
+   * Keeps the sign-in account's display name in step with the profile. Like
+   * before, an error the server returns is not raised.
+   */
+  async setSignInName(displayName: string): Promise<void> {
+    await getSupabaseClient()?.auth.updateUser({ data: { display_name: displayName } });
+  },
+
   /** Version-checked update (optimistic concurrency, ARCHITECTURE §5.2). */
   async updateProfile(
     userId: string,
