@@ -244,9 +244,9 @@ function Month({
         </View>
       ))}
       <View style={styles.legend} importantForAccessibility="no-hide-descendants">
-        <Dot color={theme.colors.success} label="Taken" />
-        <Dot color={theme.colors.textSecondary} label="Skipped" />
-        <Dot color={theme.colors.danger} label="Missed" />
+        <Dot kind="taken" label="Taken" />
+        <Dot kind="skipped" label="Skipped" />
+        <Dot kind="missed" label="Missed" />
       </View>
     </Card>
   );
@@ -295,24 +295,37 @@ function DayCell({
         {String(Number(date.slice(8)))}
       </Text>
       <View style={styles.dots}>
-        {counts?.taken ? (
-          <View style={[styles.dot, { backgroundColor: theme.colors.success }]} />
-        ) : null}
-        {counts?.skipped ? (
-          <View style={[styles.dot, { backgroundColor: theme.colors.textSecondary }]} />
-        ) : null}
-        {counts?.missed ? (
-          <View style={[styles.dot, { backgroundColor: theme.colors.danger }]} />
-        ) : null}
+        {counts?.taken ? <Mark kind="taken" /> : null}
+        {counts?.skipped ? <Mark kind="skipped" /> : null}
+        {counts?.missed ? <Mark kind="missed" /> : null}
       </View>
     </Pressable>
   );
 }
 
-function Dot({ color, label }: { color: string; label: string }) {
+type MarkKind = 'taken' | 'skipped' | 'missed';
+
+/** Told apart by shape as well as colour: a dot, a ring and a square. */
+function Mark({ kind }: { kind: MarkKind }) {
+  const theme = useTheme();
+  const color = { taken: theme.colors.success, skipped: theme.colors.textSecondary, missed: theme.colors.danger }[kind];
+  return (
+    <View
+      testID={`mark-${kind}`}
+      style={[
+        styles.dot,
+        kind === 'skipped'
+          ? { borderWidth: 1.5, borderColor: color }
+          : { backgroundColor: color, borderRadius: kind === 'missed' ? 1 : 3 },
+      ]}
+    />
+  );
+}
+
+function Dot({ kind, label }: { kind: MarkKind; label: string }) {
   return (
     <View style={styles.legendItem}>
-      <View style={[styles.dot, { backgroundColor: color }]} />
+      <Mark kind={kind} />
       <Text variant="caption" color="secondary">
         {label}
       </Text>

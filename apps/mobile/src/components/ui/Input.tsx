@@ -26,6 +26,9 @@ export const Input = forwardRef<React.ElementRef<typeof RNTextInput>, InputProps
         </Text>
       ) : null}
       <RNTextInput
+        // Screen readers name the field by its visible label, and read the error or hint after it.
+        accessibilityLabel={label}
+        accessibilityHint={error ?? hint}
         {...rest}
         ref={ref}
         placeholderTextColor={theme.colors.textSecondary}

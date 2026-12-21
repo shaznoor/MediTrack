@@ -34,6 +34,15 @@ const describe = (s: SyncStatus, guestEnded: boolean): string => {
   if (s.stopped) return 'Not reachable';
   return s.state === 'SUCCESS' ? 'Synced' : 'Waiting';
 };
+/** Where the user's changes are, in one sentence. */
+const explain = (s: SyncStatus): string => {
+  const n = s.waiting === 1 ? '1 change is' : `${s.waiting} changes are`;
+  if (s.failed > 0 || s.conflicts > 0) return 'Some changes need you before they can be synced. They’re listed above.';
+  if (s.waiting === 0) return s.lastSyncAt ? 'Everything on this phone is also saved in your account.' : 'Nothing has been synced yet.';
+  if (s.stopped === 'offline') return `${n} saved on this phone and will be sent when you’re back online.`;
+  if (s.stopped) return `${n} saved on this phone. MediTrack will keep trying to send them.`;
+  return `${n} saved on this phone and will be sent at the next sync.`;
+};
 const count = (n: number) => (n === 0 ? 'Nothing' : n === 1 ? '1 change' : `${n} changes`);
 
 /** Settings: how syncing stands, and everything that needs the user. */
@@ -67,6 +76,11 @@ export function SyncSection() {
         />
         <ListRow label="Only on this phone" value={count(status?.waiting ?? 0)} />
       </ListGroup>
+      {status && !guestEnded ? (
+        <Text variant="caption" color="secondary">
+          {explain(status)}
+        </Text>
+      ) : null}
       {guestEnded ? (
         <Text variant="caption" color="secondary">
           The server has closed this guest account, so it can’t sync any more. You can keep using

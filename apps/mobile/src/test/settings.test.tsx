@@ -122,6 +122,9 @@ test('guests see the account warning and how to secure it', async () => {
   await show(true);
   expect(screen.getByText(/Guest account — no recovery/)).toBeTruthy();
   expect(screen.getByText('Secure your account')).toBeTruthy();
+  // Screen readers find the fields by their visible labels, with the hint read after.
+  expect(screen.getByLabelText('Email')).toBeTruthy();
+  expect(screen.getByLabelText('Create a password').props.accessibilityHint).toBeTruthy();
 });
 
 test('the name is shown, and changed on its own screen', async () => {

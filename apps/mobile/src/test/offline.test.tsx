@@ -485,11 +485,17 @@ describe('what the user is told', () => {
     expect(screen.getByText('Synced')).toBeTruthy();
     expect(screen.getByText('Nothing')).toBeTruthy();
     expect(screen.queryByText('Not yet')).toBeNull();
+    expect(screen.getByText('Everything on this phone is also saved in your account.')).toBeTruthy();
     mockOnline = false;
     await edit({ notes: 'x' });
     await press('Sync now');
     expect(await screen.findByText('Offline')).toBeTruthy();
     expect(screen.getByText('1 change')).toBeTruthy();
+    expect(screen.getByText('1 change is saved on this phone and will be sent when you’re back online.')).toBeTruthy();
+    expect(screen.queryByText(/also saved in your account/)).toBeNull();
+    mockOnline = true;
+    await press('Sync now');
+    expect(await screen.findByText('Everything on this phone is also saved in your account.')).toBeTruthy();
   });
 
   test('a conflict is announced on Today and leads to the choice', async () => {
@@ -1032,6 +1038,11 @@ describe('History', () => {
     expect(screen.getByText('January 2026')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sunday 4 January: 1 taken' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Monday 5 January, today: 1 missed' })).toBeTruthy();
+    // A taken dot and a missed square on the days (the legend is hidden from screen readers).
+    expect(screen.getAllByTestId('mark-taken')).toHaveLength(1);
+    expect(screen.getAllByTestId('mark-missed')).toHaveLength(1);
+    expect(screen.queryByTestId('mark-skipped')).toBeNull();
+    expect(screen.getAllByTestId('mark-skipped', { includeHiddenElements: true })).toHaveLength(1);
     // Today is shown first: its dose was missed.
     expect(await screen.findByRole('button', { name: /^Placebex, 20 mg, 08:00, Missed/ })).toBeTruthy();
     expect(screen.queryByText(/%/)).toBeNull();
