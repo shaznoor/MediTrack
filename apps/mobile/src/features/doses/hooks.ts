@@ -140,3 +140,39 @@ export function useDecideDose(occurrenceId: UUID) {
 
 export const doseErrorMessage = (e: unknown) =>
   e instanceof DoseError ? e.message : 'Something went wrong. Please try again.';
+
+/** History: counts for each day of a range, for one medicine or all (undefined). */
+export function useDoseCounts(from: ISODate, to: ISODate, medicationId: UUID | undefined) {
+  const userId = useUserId();
+  return useQuery({
+    queryKey: [...dosesKey(userId), 'counts', from, to, medicationId ?? null],
+    queryFn: () => dosesOf(userId).counts(from, to, medicationId),
+    enabled: recordsDoses && !!userId,
+    refetchInterval: TICK,
+    placeholderData: (old) => old,
+    retry: false,
+  });
+}
+
+/** History: every planned or recorded dose of one day. */
+export function useDosesOn(date: ISODate, medicationId: UUID | undefined) {
+  const userId = useUserId();
+  return useQuery({
+    queryKey: [...dosesKey(userId), 'day', date, medicationId ?? null],
+    queryFn: () => dosesOf(userId).day(date, medicationId),
+    enabled: recordsDoses && !!userId,
+    refetchInterval: TICK,
+    retry: false,
+  });
+}
+
+/** Every medicine that has doses, deleted ones included. */
+export function useDoseMedications() {
+  const userId = useUserId();
+  return useQuery({
+    queryKey: [...dosesKey(userId), 'medications'],
+    queryFn: () => dosesOf(userId).medications(),
+    enabled: recordsDoses && !!userId,
+    retry: false,
+  });
+}

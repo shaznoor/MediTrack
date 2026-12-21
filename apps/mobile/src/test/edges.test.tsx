@@ -3,6 +3,7 @@
 import { render, screen, within } from '@testing-library/react-native';
 import React from 'react';
 import { StyleSheet, type ViewStyle } from 'react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import HistoryScreen from '../../app/(tabs)/history';
@@ -17,6 +18,10 @@ jest.mock('../stores/auth-store', () => {
   return { useAuthStore: (pick: (s: typeof state) => unknown) => pick(state) };
 });
 
+/** History reads doses; nothing is signed in here, so it stays empty. */
+const queries = new QueryClient();
+afterEach(() => queries.clear());
+
 const TOP = 36;
 const BOTTOM = 48;
 const show = (ui: React.ReactElement) =>
@@ -27,7 +32,7 @@ const show = (ui: React.ReactElement) =>
         insets: { top: TOP, left: 0, right: 0, bottom: BOTTOM },
       }}
     >
-      {ui}
+      <QueryClientProvider client={queries}>{ui}</QueryClientProvider>
     </SafeAreaProvider>,
   );
 const content = (id: string) =>

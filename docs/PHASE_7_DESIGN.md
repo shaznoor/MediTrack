@@ -1,6 +1,6 @@
 # Phase 7 — Dose tracking and history: design report, revision 2
 
-Date: 2026-12-18 · Based on commit `a32915f` · Status: **approved with all twelve recommendations. Steps 1 to 6 are done; the migration is applied to `meditrack-dev`.**
+Date: 2026-12-18 · Based on commit `a32915f` · Status: **approved with all twelve recommendations. Steps 1 to 7 are done; the migration is applied to `meditrack-dev`.**
 
 > **Step 1, 2026-12-18.** Migration `20261219120000_dose_tracking.sql` and its tests (`supabase/tests/plans-api.mjs`, `doses-api.mjs`). Tightened since the approved draft: made-up timezones such as "Mars+3", which Postgres accepts, are refused; plans sent from a phone are checked for impossible dates, repeated times, unknown weekdays and size; the time of a conflict decision is checked like any answer. All tests of rules go through the API or as the database owner in the two files above, so the planned `doses_security.sql` isn't needed. **Appendix B is the migration file itself from now on.**
 >
@@ -34,6 +34,11 @@ Date: 2026-12-18 · Based on commit `a32915f` · Status: **approved with all twe
 > - If the dose is changed elsewhere while the sheet is open, Save changes nothing, says so, and the sheet then shows what is stored.
 > - A note alone keeps the stored time taken to the second, so it is recorded as a note, not a correction.
 > - Not tried on the phone: the question with two devices, which needs a second signed-in device. It is tested with real requests in `sync-doses` and on screen in `offline.test.tsx`.
+
+> **Step 7, 2026-12-21.** History replaces the sample data (`features/history/HistoryScreen.tsx`): a month calendar with a mark for taken, skipped and missed on each day, the month's counts (no percentage or score), the chosen day's doses with "Corrected" and "Two answers", and a medicine filter that appears once there is more than one, deleted ones included. Days are planned dates; days to come and later months can't be chosen. A dose opens its sheet. While the first download runs: "Loading older history…". The web preview says history is in the phone app. Tests: 7 in `offline.test.tsx`; the History check in `edges.test.tsx` now has the query provider the screen needs. Checked on the Android phone: December with one taken dose marked Corrected, opening it, and November. Notes:
+> - A dose planned later today isn't listed in History; it is on Today.
+> - Changing month keeps the chosen day, so its list stays below the calendar until another day is chosen.
+> - Not on the phone: the filter (there is only one medicine with doses) and missed doses (none yet). Both are in the screen tests.
 
 Sections 1 to 14 are the report as approved.
 

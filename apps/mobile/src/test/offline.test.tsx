@@ -22,6 +22,7 @@ import { useReminderHealth } from '../features/reminders/health';
 import { ReminderSync } from '../features/reminders/ReminderSync';
 import { ScheduleScreen } from '../features/schedules/ScheduleScreen';
 import { DoseScreen } from '../features/doses/DoseScreen';
+import { HistoryScreen } from '../features/history/HistoryScreen';
 import { ConflictScreen } from '../features/sync/ConflictScreen';
 import { SyncRunner } from '../features/sync/SyncRunner';
 import { SyncSection } from '../features/sync/SyncSection';
@@ -996,5 +997,111 @@ describe('the dose sheet', () => {
     const q = (await openData()!.doses.question(id))!;
     expect(await act(() => openData()!.doses.decide(id, 'mine', q.serverVersion + 1))).toBe('changed');
     expect((await stored(id)).dose.question).toBe(true);
+  });
+});
+
+describe('History', () => {
+  const clock = (at: string) =>
+    jest.useFakeTimers({
+      now: new Date(at),
+      doNotFake: [
+        'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate',
+        'nextTick', 'queueMicrotask', 'performance', 'hrtime', 'requestAnimationFrame', 'cancelAnimationFrame',
+        'requestIdleCallback', 'cancelIdleCallback',
+      ],
+    });
+  /** Used since 4 January 07:00, so the 4th and 5th are tracked. */
+  const used = async (now: string) => {
+    clock('2026-01-04T07:00:00Z');
+    await open();
+    await idle();
+    // Tracking starts when doses are first read.
+    await act(async () => void (await openData()!.doses.today()));
+    jest.setSystemTime(new Date(now));
+  };
+  const dosesOfDay = async (date: string) => (await openData()!.doses.day(date)).doses;
+
+  test('a month with what was taken, skipped and missed; no percentage', async () => {
+    await used('2026-01-05T12:00:00Z');
+    const [sunday] = await dosesOfDay('2026-01-04');
+    await act(async () => {
+      await openData()!.doses.answer(sunday!.occurrenceId, null, { status: 'taken', takenAt: '2026-01-04T08:10:00.000Z', note: null });
+    });
+    await show(<HistoryScreen />);
+    expect(await screen.findByText('This month: 1 taken, 0 skipped, 1 missed')).toBeTruthy();
+    expect(screen.getByText('January 2026')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sunday 4 January: 1 taken' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Monday 5 January, today: 1 missed' })).toBeTruthy();
+    // Today is shown first: its dose was missed.
+    expect(await screen.findByRole('button', { name: /^Placebex, 20 mg, 08:00, Missed/ })).toBeTruthy();
+    expect(screen.queryByText(/%/)).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: /^Sunday 4 January/ }));
+    expect(await screen.findByRole('button', { name: /^Placebex, 20 mg, 08:00, Taken at 08:10/ })).toBeTruthy();
+  });
+
+  test('a dose opens its sheet; a corrected one says so', async () => {
+    await used('2026-01-05T12:00:00Z');
+    const [dose] = await dosesOfDay('2026-01-05');
+    await act(async () => {
+      await openData()!.doses.answer(dose!.occurrenceId, null, { status: 'skipped', takenAt: null, note: null });
+      await openData()!.doses.answer(dose!.occurrenceId, { status: 'skipped', takenAt: null, note: null }, {
+        status: 'taken',
+        takenAt: '2026-01-05T08:30:00.000Z',
+        note: null,
+      });
+    });
+    await show(<HistoryScreen />);
+    const row = await screen.findByRole('button', { name: /Taken at 08:30, corrected/ });
+    expect(screen.getByText('Corrected')).toBeTruthy();
+    await fireEvent.press(row);
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/dose/[id]', params: { id: dose!.occurrenceId } });
+  });
+
+  test('days not yet come can’t be chosen, nor later months', async () => {
+    await used('2026-01-05T12:00:00Z');
+    await show(<HistoryScreen />);
+    await screen.findByText('January 2026');
+    expect(screen.getByRole('button', { name: /^Tuesday 6 January/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled();
+    await press('Previous month');
+    expect(await screen.findByText('December 2025')).toBeTruthy();
+    expect(await screen.findByText('This month: 0 taken, 0 skipped, 0 missed')).toBeTruthy();
+  });
+
+  test('a planned time later today isn’t listed: it is on Today', async () => {
+    await used('2026-01-05T07:30:00Z');
+    await show(<HistoryScreen />);
+    expect(await screen.findByText('Nothing recorded or missed on this day.')).toBeTruthy();
+  });
+
+  test('counts are kept by planned date', async () => {
+    await used('2026-01-05T12:00:00Z');
+    const [dose] = await dosesOfDay('2026-01-05');
+    await act(async () => {
+      await openData()!.doses.answer(dose!.occurrenceId, null, { status: 'taken', takenAt: '2026-01-05T08:00:00.000Z', note: null });
+    });
+    const counts = await openData()!.doses.counts('2026-01-01', '2026-01-31');
+    expect(counts).toEqual([
+      { date: '2026-01-04', taken: 0, skipped: 0, missed: 1 },
+      { date: '2026-01-05', taken: 1, skipped: 0, missed: 0 },
+    ]);
+  });
+
+  test('with more than one medicine, one can be chosen, deleted ones included', async () => {
+    await used('2026-01-05T12:00:00Z');
+    const list = jest.spyOn(openData()!.doses, 'medications').mockResolvedValue([
+      { id: MED, name: 'Placebex' },
+      { id: 'aaaaaaaa-0000-4000-8000-000000000009', name: 'Gone' },
+    ]);
+    const counts = jest.spyOn(openData()!.doses, 'counts');
+    await show(<HistoryScreen />);
+    await fireEvent.press(await screen.findByRole('radio', { name: /Gone/ }));
+    await waitFor(() =>
+      expect(counts).toHaveBeenLastCalledWith('2026-01-01', '2026-01-31', 'aaaaaaaa-0000-4000-8000-000000000009'),
+    );
+    expect(await screen.findByText('This month: 0 taken, 0 skipped, 0 missed')).toBeTruthy();
+    list.mockRestore();
+    counts.mockRestore();
   });
 });
