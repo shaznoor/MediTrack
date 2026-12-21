@@ -97,7 +97,10 @@ export const profileService = {
       .maybeSingle<ProfileRow>();
     if (error) throw error;
     if (!data) {
-      throw new AuthServiceError('conflict', 'Your profile was changed elsewhere. Pull to refresh and try again.');
+      throw new AuthServiceError(
+        'stale',
+        'Your profile was changed on another device. It now shows the latest version.',
+      );
     }
     return profileFromRow(data);
   },

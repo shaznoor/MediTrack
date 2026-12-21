@@ -80,6 +80,7 @@ export function resolveAuthRoute(ctx: AuthRouteContext): string | null {
   if (
     inTabs ||
     seg === 'settings' ||
+    seg === 'profile/name' ||
     seg.startsWith('medication/') ||
     seg.startsWith('conflict/') ||
     seg.startsWith('dose/')
@@ -90,7 +91,10 @@ export function resolveAuthRoute(ctx: AuthRouteContext): string | null {
 }
 
 export type AuthErrorKind =
+  /** The identity belongs to another account. */
   | 'conflict'
+  /** The profile was changed elsewhere since it was read. */
+  | 'stale'
   | 'invalid-credentials'
   | 'email-not-confirmed'
   | 'weak-password'

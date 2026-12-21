@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 
@@ -35,6 +35,8 @@ export function SettingsScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const linkAt = useRef(0);
 
   if (!user || !profile) {
     return <LoadingIndicator label="Loading profile…" />;
@@ -56,10 +58,14 @@ export function SettingsScreen() {
   };
 
   return (
-    <ScrollScreen title="Settings" onBack={() => router.back()}>
+    <ScrollScreen title="Settings" onBack={() => router.back()} scrollRef={scroll}>
       <View style={styles.body}>
-        <ProfileSection user={user} profile={profile} busy={busy} run={run} />
-        {user.is_anonymous && !sessionEnded ? <LinkAccountSection busy={busy} run={run} /> : null}
+        <ProfileSection user={user} profile={profile} />
+        {user.is_anonymous && !sessionEnded ? (
+          <View style={styles.part} onLayout={(e) => (linkAt.current = e.nativeEvent.layout.y)}>
+            <LinkAccountSection busy={busy} run={run} />
+          </View>
+        ) : null}
         <RemindersSection />
         <TimezoneSection profile={profile} busy={busy} run={run} />
         <AppearanceSection />
@@ -106,7 +112,7 @@ export function SettingsScreen() {
         onClose={() => setSignOutOpen(false)}
         onLink={() => {
           setSignOutOpen(false);
-          toast('Scroll up to “Secure your account” to link one.', 'info');
+          scroll.current?.scrollTo({ y: linkAt.current, animated: true });
         }}
       />
     </ScrollScreen>
@@ -116,4 +122,5 @@ export function SettingsScreen() {
 const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.xl, gap: spacing.lg, paddingBottom: spacing['3xl'] },
   sheetBody: { gap: spacing.lg, paddingBottom: spacing.md },
+  part: { gap: spacing.lg },
 });

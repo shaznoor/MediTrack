@@ -4,7 +4,7 @@ import { notificationGateway } from '../../data/notification-gateway';
 import type { NotificationAccess } from '../../data/reminder-reconciler';
 import { logger } from '../../lib/logger';
 import { useAuthStore } from '../../stores/auth-store';
-import { profileService } from '../auth/profile-service';
+import { saveProfile } from '../auth/save-profile';
 
 const accessKey = (userId: string | undefined) => ['notification-access', userId] as const;
 
@@ -36,15 +36,8 @@ export function useRequestReminders() {
 
 /** Saves whether reminders show medication names. Off by default (SECURITY.md §6). */
 export function useSetShowNames() {
-  const profile = useAuthStore((s) => s.profile);
-  const setProfile = useAuthStore((s) => s.setProfile);
   return useMutation({
-    mutationFn: async (show: boolean) => {
-      if (!profile) throw new Error('profile_missing');
-      return profileService.updateProfile(profile.id, profile.version, {
-        showMedNameOnNotifications: show,
-      });
-    },
-    onSuccess: setProfile,
+    // If the profile changed on another device, the latest one is loaded and nothing is saved.
+    mutationFn: (show: boolean) => saveProfile({ showMedNameOnNotifications: show }),
   });
 }

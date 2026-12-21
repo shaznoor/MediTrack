@@ -2,34 +2,30 @@ import type { TimezoneMode } from '@meditrack/types';
 
 import { authService } from '../auth/auth-service';
 import { profileService } from '../auth/profile-service';
-import { useAuthStore } from '../../stores/auth-store';
+import { current, saveProfile } from '../auth/save-profile';
+import { logger } from '../../lib/logger';
 
 /**
  * What Settings changes about the signed-in account. Screens call these and
  * never reach the server themselves. Each one throws what the services throw.
  */
 export function useProfileActions() {
-  const setProfile = useAuthStore((s) => s.setProfile);
-
-  const current = () => {
-    const { user, profile } = useAuthStore.getState();
-    if (!user || !profile) throw new Error('profile_missing');
-    return { user, profile };
-  };
-
   return {
+    /** Done once the profile is saved; the sign-in account's copy of the name follows when it can. */
     async saveName(name: string) {
-      const { user, profile } = current();
       const displayName = name.trim();
-      setProfile(await profileService.updateProfile(user.id, profile.version, { displayName }));
-      await profileService.setSignInName(displayName);
+      await saveProfile({ displayName });
+      try {
+        await profileService.setSignInName(displayName);
+      } catch {
+        logger.warn('sign-in name not updated');
+      }
     },
 
     /** False if nothing had to change. */
     async setTimezoneMode(mode: TimezoneMode): Promise<boolean> {
-      const { user, profile } = current();
-      if (mode === profile.timezoneMode) return false;
-      setProfile(await profileService.updateProfile(user.id, profile.version, { timezoneMode: mode }));
+      if (mode === current().profile.timezoneMode) return false;
+      await saveProfile({ timezoneMode: mode });
       return true;
     },
 

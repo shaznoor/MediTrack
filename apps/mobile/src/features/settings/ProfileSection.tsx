@@ -1,16 +1,12 @@
-import { zodResolver } from '@hookform/resolvers/zod';
 import type { User } from '@supabase/supabase-js';
-import React, { useEffect } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { useRouter } from 'expo-router';
+import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 import type { UserProfile } from '@meditrack/types';
-import { profileUpdateSchema, type ProfileUpdateInput } from '@meditrack/validation';
 
-import { Avatar, Badge, Button, Card, Input, SectionHeader, Text } from '../../components/ui';
-import type { Run } from './SettingsScreen';
-import { useProfileActions } from './hooks';
+import { Avatar, Badge, Button, Card, SectionHeader, Text } from '../../components/ui';
 
 const PROVIDER_LABELS: Record<string, string> = {
   email: 'Email',
@@ -29,32 +25,11 @@ export function shownName(user: User, profile: UserProfile): string {
 }
 
 /** Who is signed in: name, email, account type and sign-in methods. */
-export function ProfileSection({
-  user,
-  profile,
-  busy,
-  run,
-}: {
-  user: User;
-  profile: UserProfile;
-  busy: string | null;
-  run: Run;
-}) {
-  const actions = useProfileActions();
+export function ProfileSection({ user, profile }: { user: User; profile: UserProfile }) {
+  const router = useRouter();
   const isAnonymous = Boolean(user.is_anonymous);
   const displayName = shownName(user, profile);
   const identities = user.identities ?? [];
-
-  const nameForm = useForm<ProfileUpdateInput>({
-    resolver: zodResolver(profileUpdateSchema),
-    defaultValues: { displayName: '' },
-  });
-  useEffect(() => {
-    if (profile.displayName) nameForm.reset({ displayName: profile.displayName });
-  }, [profile.id, profile.displayName, nameForm]);
-
-  const saveName = (values: ProfileUpdateInput) =>
-    run('name', () => actions.saveName(values.displayName), 'Name saved.');
 
   return (
     <>
@@ -71,27 +46,20 @@ export function ProfileSection({
 
       <SectionHeader title="Profile" />
       <Card style={styles.section}>
-        <Controller
-          control={nameForm.control}
-          name="displayName"
-          render={({ field: { onChange, onBlur, value } }) => (
-            <Input
-              label="Display name"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="Your name"
-              error={nameForm.formState.errors.displayName?.message}
-            />
-          )}
-        />
-        <Button
-          title="Save name"
-          loading={busy === 'name'}
-          onPress={() => {
-            void nameForm.handleSubmit(saveName)();
-          }}
-        />
+        <View style={styles.nameRow}>
+          <View style={styles.profileText}>
+            <Text variant="caption" color="secondary">
+              Display name
+            </Text>
+            <Text variant="bodyMedium">{profile.displayName ?? 'Not set'}</Text>
+          </View>
+          <Button
+            title="Edit name"
+            variant="secondary"
+            accessibilityHint="Opens a screen to change your display name"
+            onPress={() => router.push('/profile/name')}
+          />
+        </View>
         <Text variant="caption" color="secondary">
           Email: {isAnonymous ? 'not linked yet' : (user.email ?? '—')}
           {user.email_confirmed_at ? ' · verified' : isAnonymous ? '' : ' · not verified'}
@@ -112,5 +80,6 @@ const styles = StyleSheet.create({
   profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   profileText: { flex: 1, gap: 2 },
   section: { gap: spacing.md },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });
