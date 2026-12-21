@@ -1069,6 +1069,19 @@ describe('History', () => {
     expect(await screen.findByText('This month: 0 taken, 0 skipped, 0 missed')).toBeTruthy();
   });
 
+  test('the day listed always belongs to the month shown', async () => {
+    await used('2026-01-05T12:00:00Z');
+    await show(<HistoryScreen />);
+    await screen.findByText('January 2026');
+    expect(screen.getByRole('button', { name: /^Monday 5 January/ })).toBeSelected();
+    await press('Previous month');
+    await screen.findByText('December 2025');
+    expect(screen.getByRole('button', { name: /^Monday 1 December/ })).toBeSelected();
+    await press('Next month');
+    await screen.findByText('January 2026');
+    expect(screen.getByRole('button', { name: /^Monday 5 January/ })).toBeSelected();
+  });
+
   test('a planned time later today isn’t listed: it is on Today', async () => {
     await used('2026-01-05T07:30:00Z');
     await show(<HistoryScreen />);

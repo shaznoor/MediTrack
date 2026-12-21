@@ -102,6 +102,13 @@ export function HistoryScreen() {
   }
 
   const thisMonth = month === today.slice(0, 7);
+  // The listed day always belongs to the month shown: moving months picks today
+  // in the current month, otherwise that month's first day.
+  const goTo = (step: number) => {
+    const next = shiftMonth(month, step);
+    setMonth(next);
+    setSelected(next === today.slice(0, 7) ? today : (`${next}-01` as ISODate));
+  };
   return (
     <ScrollScreen inTabs title="History" right={settings}>
       <View style={styles.body}>
@@ -112,7 +119,7 @@ export function HistoryScreen() {
           <IconButton
             icon="chevron-back"
             label="Previous month"
-            onPress={() => setMonth(shiftMonth(month, -1))}
+            onPress={() => goTo(-1)}
           />
           <Text variant="bodyStrong" accessibilityRole="header" style={styles.monthTitle}>
             {`${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`}
@@ -121,7 +128,7 @@ export function HistoryScreen() {
             icon="chevron-forward"
             label="Next month"
             disabled={thisMonth}
-            onPress={() => setMonth(shiftMonth(month, 1))}
+            onPress={() => goTo(1)}
           />
         </View>
         <Month
