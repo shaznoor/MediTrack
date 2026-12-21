@@ -3,10 +3,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Text } from 'react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ToastProvider } from '../components/ui';
 import { AuthServiceError } from '../features/auth/auth-service';
+import { EditHomeTimezoneScreen } from '../features/settings/EditHomeTimezoneScreen';
 import { EditNameScreen } from '../features/settings/EditNameScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { useAuthStore } from '../stores/auth-store';
@@ -32,6 +34,12 @@ function mockLinkButton(onLink: () => void) {
   );
 }
 jest.mock('../data/local/expo-driver', () => ({}));
+jest.mock('../lib/date', () => ({ ...jest.requireActual('../lib/date'), getDeviceTimezone: () => 'Europe/London' }));
+let mockSchedules: object[] = [];
+jest.mock('../features/schedules/hooks', () => ({
+  activeSchedulesKey: (id: string) => ['schedules', id],
+  useActiveSchedules: () => ({ data: mockSchedules }),
+}));
 jest.mock('../data/local/self-check', () => ({}));
 const mockUpdate = jest.fn();
 const mockSignInName = jest.fn();
@@ -77,15 +85,17 @@ const user = (anonymous = false) => ({
   user_metadata: {},
 });
 
+const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+afterEach(() => queries.clear());
 const show = async (anonymous = false, ui: React.ReactElement = <SettingsScreen />) => {
   useAuthStore.setState({ user: user(anonymous), profile, sessionEnded: false } as never);
   await render(
     <SafeAreaProvider
       initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}
     >
-      <ToastProvider>
-        {ui}
-      </ToastProvider>
+      <QueryClientProvider client={queries}>
+        <ToastProvider>{ui}</ToastProvider>
+      </QueryClientProvider>
     </SafeAreaProvider>,
   );
 };
@@ -204,4 +214,76 @@ test('a guest choosing to link from the sign-out dialog is taken to linking, not
   expect(screen.queryByRole('button', { name: 'Link an account' })).toBeNull();
   expect(screen.queryByText(/Scroll up/)).toBeNull();
   expect(screen.getByText('Secure your account')).toBeTruthy();
+});
+
+test('the home and this phone’s time zones are shown; the home one is changed on its own screen', async () => {
+  await show();
+  expect(screen.getByText('Asia/Kolkata')).toBeTruthy();
+  expect(screen.getByText('Europe/London')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Change home time zone' }));
+  expect(mockRouter.push).toHaveBeenCalledWith('/profile/timezone');
+});
+
+describe('Home time zone', () => {
+  const schedule = (name: string, timezoneMode: string, isActive = true) => ({
+    schedule: { timezoneMode, isActive },
+    medication: { name },
+  });
+  const edit = () => show(false, <EditHomeTimezoneScreen />);
+  const zoneField = () => screen.getByLabelText('Home time zone');
+
+  beforeEach(() => {
+    mockSchedules = [
+      schedule('Testamol', 'home'),
+      schedule('Fictitol', 'device'),
+      schedule('Pausetol', 'home', false),
+      schedule('Testamol', 'home'),
+    ];
+  });
+
+  test('a name that isn’t a time zone is refused', async () => {
+    await edit();
+    await fireEvent.changeText(zoneField(), 'Mars/Olympus');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/valid IANA timezone/)).toBeTruthy();
+    expect(screen.queryByText('Change your home time zone?')).toBeNull();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  test('confirmed first, naming only the running schedules that follow home time', async () => {
+    mockUpdate.mockResolvedValue({ ...profile, homeTimezone: 'Europe/London', version: 4 });
+    await edit();
+    await fireEvent.press(screen.getByRole('button', { name: 'Use this phone’s time zone (Europe/London)' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/Reminders for Testamol follow your home time zone\. They will move to match Europe\/London/)).toBeTruthy();
+    expect(screen.queryByText(/Fictitol|Pausetol/)).toBeNull();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Change' }));
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect(mockUpdate).toHaveBeenCalledWith('u1', 3, { homeTimezone: 'Europe/London' });
+    expect(useAuthStore.getState().profile).toMatchObject({ homeTimezone: 'Europe/London', version: 4 });
+  });
+
+  test('keeping the current one saves nothing; with no home schedules, nothing is said to move', async () => {
+    mockSchedules = [schedule('Fictitol', 'device')];
+    await edit();
+    await fireEvent.changeText(zoneField(), 'Asia/Tokyo');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/None of your current schedules follow your home time zone/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Keep the current one' }));
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockRouter.back).not.toHaveBeenCalled();
+  });
+
+  test('changed on another device: told so, and the latest zone is shown', async () => {
+    mockUpdate.mockRejectedValue(new AuthServiceError('stale', 'Your profile was changed on another device. It now shows the latest version.'));
+    mockFetch.mockResolvedValue({ ...profile, homeTimezone: 'America/New_York', version: 5 });
+    await edit();
+    await fireEvent.changeText(zoneField(), 'Asia/Tokyo');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Change' }));
+    expect(await screen.findByText(/changed on another device/)).toBeTruthy();
+    expect(zoneField().props.value).toBe('America/New_York');
+    expect(mockRouter.back).not.toHaveBeenCalled();
+  });
 });

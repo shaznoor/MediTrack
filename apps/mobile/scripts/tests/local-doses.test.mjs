@@ -363,6 +363,32 @@ describe('what was due', () => {
     assert.deepEqual(await doses.counts('2026-01-01', '2026-01-31'), past);
   });
 
+  test('a new home time zone moves no recorded dose and no older day', async () => {
+    const m = await medications.create(randomUUID(), INPUT);
+    await saveSchedule(m, ['08:00'], null, { timezoneMode: 'home' });
+    await doses.today();
+    at('2026-01-05 08:10');
+    const dose = await find('08:00');
+    await doses.answer(dose.occurrenceId, null, taken('2026-01-05T08:05:00.000Z'));
+    at('2026-01-08 12:00');
+    await doses.today();
+    const kept = (d) => [d.scheduledLocalDate, d.scheduledLocalTime, d.timezone, d.scheduledAt, d.state, d.record?.takenAt];
+    const before = await doses.get(dose.occurrenceId);
+    const older = (await doses.counts('2026-01-01', '2026-01-05'));
+    await download({ profile: profile({ home_timezone: 'Asia/Kolkata', version: 2 }) });
+    await doses.today();
+    const after = await doses.get(dose.occurrenceId);
+    assert.deepEqual(kept(after.dose), kept(before.dose));
+    assert.deepEqual(after.history, before.history);
+    assert.deepEqual(await doses.counts('2026-01-01', '2026-01-05'), older);
+    assert.deepEqual(older, [{ date: '2026-01-05', taken: 1, skipped: 0, missed: 0 }]);
+    // From now on the dose is at 08:00 in the new home zone.
+    at('2026-01-09 02:00');
+    assert.deepEqual((await doses.today()).doses.map((d) => [d.scheduledLocalTime, d.timezone, d.scheduledAt]).slice(-1), [
+      ['08:00', 'Asia/Kolkata', '2026-01-09T02:30:00.000Z'],
+    ]);
+  });
+
   test('a long trip, landing at any hour: every past day keeps its dose', async () => {
     zone = 'America/Los_Angeles';
     await start(['08:00']);

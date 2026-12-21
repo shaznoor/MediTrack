@@ -28,6 +28,7 @@ let mockSegments = ['(tabs)'];
 let mockPathname = '/';
 let mockDevice = 'Asia/Kolkata';
 const mockUpdateProfile = jest.fn();
+const mockFetchProfile = jest.fn();
 
 // As in the web preview: straight to the server. With the phone's own data: offline.test.tsx.
 jest.mock('../data/account', () => ({ accounts: null, openData: () => null }));
@@ -40,7 +41,10 @@ jest.mock('expo-router', () => ({
   usePathname: () => mockPathname,
 }));
 jest.mock('../features/auth/profile-service', () => ({
-  profileService: { updateProfile: (...a: unknown[]) => mockUpdateProfile(...a) },
+  profileService: {
+    updateProfile: (...a: unknown[]) => mockUpdateProfile(...a),
+    fetchProfile: (...a: unknown[]) => mockFetchProfile(...a),
+  },
 }));
 jest.mock('../stores/auth-store', () => {
   const { create } = jest.requireActual('zustand');
@@ -77,6 +81,7 @@ beforeEach(() => {
   mockDevice = 'Asia/Kolkata';
   mockForget.mockReset();
   mockUpdateProfile.mockReset();
+  mockFetchProfile.mockReset();
   Object.values(mockRouter).forEach((f) => f.mockClear());
   queries = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   setAuth(signedIn);
@@ -216,6 +221,7 @@ describe('keeping reminders in step', () => {
     await reopen();
     await pending(0);
     expect(await screen.findByText(/turned off in your phone’s settings/)).toBeTruthy();
+    expect(screen.getByText(/MediTrack, then Notifications/)).toBeTruthy();
     mockPhone.setAccess({ allowed: true, fix: 'none' });
     await reopen();
     await pending(FULL);
@@ -270,6 +276,14 @@ describe('after a restart', () => {
     await details();
     expect(await screen.findByText('Reminders are on.')).toBeTruthy();
     expect(screen.queryByText(RESTART) !== null).toBe(shown);
+    // How to stop them is in the phone's settings, named for this phone.
+    expect(
+      screen.getByText(
+        os === 'ios'
+          ? /To stop reminders, .* Settings, then MediTrack, then Notifications/
+          : /To stop reminders, .* Settings, then Apps, then MediTrack, then Notifications/,
+      ),
+    ).toBeTruthy();
   });
 });
 
@@ -403,6 +417,26 @@ describe('permission', () => {
 });
 
 describe('medication names', () => {
+  test('changed on another device: told so, the latest choice is shown and applied', async () => {
+    const { AuthServiceError } = jest.requireActual('../features/auth/auth-service');
+    mockServer.addMedication();
+    mockServer.addSchedule();
+    mockUpdateProfile.mockRejectedValue(
+      new AuthServiceError('stale', 'Your profile was changed on another device. It now shows the latest version.'),
+    );
+    mockFetchProfile.mockResolvedValue({ ...PROFILE, version: 5, showMedNameOnNotifications: true });
+    await show(<ReminderNames />);
+    await pending(FULL);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Show' }));
+    expect(await screen.findByText(/changed on another device/)).toBeTruthy();
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Show' })).toBeSelected();
+    await waitFor(() =>
+      expect([...mockPhone.pending.values()].filter((p) => p.body!.includes('Testacillin'))).toHaveLength(FULL - 1),
+    );
+  });
+
+
   test('hidden by default; showing them is saved and applied', async () => {
     mockServer.addMedication();
     mockServer.addSchedule();

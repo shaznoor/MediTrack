@@ -5,9 +5,16 @@ import { spacing } from '@meditrack/ui-tokens';
 
 import { Button, ChoiceChips, Modal, Text, useToast } from '../../components/ui';
 import { notificationGateway } from '../../data/notification-gateway';
+import { AuthServiceError } from '../auth/auth-service';
 import { useAuthStore } from '../../stores/auth-store';
 import { useReminderHealth } from './health';
 import { useNotificationAccess, useRequestReminders, useSetShowNames } from './hooks';
+
+/** Where notifications for MediTrack are switched on or off in the phone's own settings. */
+const phoneSettings = () =>
+  Platform.OS === 'ios'
+    ? 'Settings, then MediTrack, then Notifications'
+    : 'Settings, then Apps, then MediTrack, then Notifications';
 
 /** Whether reminders work on this phone, and the one step that would fix it. Never prompts by itself. */
 export function ReminderStatus() {
@@ -15,7 +22,8 @@ export function ReminderStatus() {
   const access = useNotificationAccess();
   const [asking, setAsking] = useState(false);
   const { incomplete, unread, retry } = useReminderHealth();
-  const failed = () => toast('Couldn’t open that. Try your phone’s settings.', 'error');
+  const failed = () =>
+    toast(`Couldn’t open your phone’s settings. Open ${phoneSettings()} yourself.`, 'error');
 
   if (!notificationGateway.supported) {
     return <Caption>Reminders work in the MediTrack phone app.</Caption>;
@@ -39,7 +47,10 @@ export function ReminderStatus() {
           <Button title="Turn on reminders" onPress={() => setAsking(true)} />
         ) : (
           <>
-            <Caption>Notifications for MediTrack are turned off in your phone’s settings.</Caption>
+            <Caption>
+              Notifications for MediTrack are turned off in your phone’s settings. To turn them on,
+              open {phoneSettings()}.
+            </Caption>
             <Button
               title="Open phone settings"
               variant="secondary"
@@ -65,7 +76,7 @@ export function ReminderStatus() {
         <>
           <Caption>
             They may arrive up to an hour late, because your phone isn’t letting MediTrack use exact
-            times.
+            times. This is usually under Alarms & reminders in your phone’s settings.
           </Caption>
           <Button
             title="Allow exact times"
@@ -82,6 +93,7 @@ export function ReminderStatus() {
       <Caption>
         Your phone can still delay or hide them. Open MediTrack regularly so new ones can be set.
       </Caption>
+      <Caption>To stop reminders, turn off notifications for MediTrack in {phoneSettings()}.</Caption>
       {/* Android starts the app again only after the first unlock; doses due before that are missed. */}
       {Platform.OS === 'android' ? (
         <Caption>After a restart, unlock your phone so reminders can start again.</Caption>
@@ -137,7 +149,14 @@ export function ReminderNames() {
         onPress={(v) => {
           if ((v === 'show') === saved) return;
           set.mutate(v === 'show', {
-            onError: () => toast('Couldn’t save that. Check your connection and try again.', 'error'),
+            onError: (e) =>
+              toast(
+                // Changed on another device: the latest choice is shown now, so it can be made again.
+                e instanceof AuthServiceError && e.kind === 'stale'
+                  ? e.message
+                  : 'Couldn’t save that. Check your connection and try again.',
+                'error',
+              ),
           });
         }}
       />

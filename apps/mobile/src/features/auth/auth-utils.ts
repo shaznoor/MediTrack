@@ -81,6 +81,7 @@ export function resolveAuthRoute(ctx: AuthRouteContext): string | null {
     inTabs ||
     seg === 'settings' ||
     seg === 'profile/name' ||
+    seg === 'profile/timezone' ||
     seg.startsWith('medication/') ||
     seg.startsWith('conflict/') ||
     seg.startsWith('dose/')

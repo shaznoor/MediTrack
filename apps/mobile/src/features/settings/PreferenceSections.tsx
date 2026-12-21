@@ -1,10 +1,12 @@
+import { useRouter } from 'expo-router';
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { spacing } from '@meditrack/ui-tokens';
 import type { ThemePreference, TimezoneMode, UserProfile } from '@meditrack/types';
 
-import { Card, ChoiceChips, SectionHeader, SegmentedControl, Text } from '../../components/ui';
+import { Button, Card, ChoiceChips, SectionHeader, SegmentedControl, Text } from '../../components/ui';
+import { getDeviceTimezone } from '../../lib/date';
 import { ReminderNames, ReminderStatus } from '../reminders/ReminderStatus';
 import { useThemeStore } from '../../stores/theme-store';
 import type { Run } from './SettingsScreen';
@@ -37,6 +39,8 @@ export function RemindersSection() {
 /** Home timezone and which zone new schedules follow. */
 export function TimezoneSection({ profile, busy, run }: { profile: UserProfile; busy: string | null; run: Run }) {
   const actions = useProfileActions();
+  const router = useRouter();
+  const device = getDeviceTimezone();
   const choose = (mode: TimezoneMode) => {
     if (mode === profile.timezoneMode) return;
     void run('tz', () => actions.setTimezoneMode(mode), () =>
@@ -49,9 +53,26 @@ export function TimezoneSection({ profile, busy, run }: { profile: UserProfile; 
     <>
       <SectionHeader title="Timezone" />
       <Card style={styles.section}>
-        <Text variant="body">
-          Home timezone: <Text variant="bodyMedium">{profile.homeTimezone}</Text>
-        </Text>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Text variant="caption" color="secondary">
+              Home time zone
+            </Text>
+            <Text variant="bodyMedium">{profile.homeTimezone}</Text>
+          </View>
+          <Button
+            title="Change"
+            variant="secondary"
+            accessibilityLabel="Change home time zone"
+            onPress={() => router.push('/profile/timezone')}
+          />
+        </View>
+        <View>
+          <Text variant="caption" color="secondary">
+            This phone is now in
+          </Text>
+          <Text variant="bodyMedium">{device}</Text>
+        </View>
         <ChoiceChips
           label="New schedules follow"
           options={TIMEZONE_OPTIONS}
@@ -82,4 +103,8 @@ export function AppearanceSection() {
   );
 }
 
-const styles = StyleSheet.create({ section: { gap: spacing.md } });
+const styles = StyleSheet.create({
+  section: { gap: spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  flex: { flex: 1 },
+});
