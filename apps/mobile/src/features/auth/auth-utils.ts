@@ -50,7 +50,7 @@ export function segmentsToPath(segments: readonly string[]): string {
  *  - password recovery session: forced to reset-password
  *  - authenticated but email unconfirmed: forced to verify-email
  *  - authenticated, onboarding incomplete: forced to onboarding
- *  - authenticated + onboarded: tabs, settings, medication/* and conflict/* stay; anything else goes to the tabs
+ *  - authenticated + onboarded: tabs, settings, medication/*, conflict/* and dose/* stay; anything else goes to the tabs
  */
 export function resolveAuthRoute(ctx: AuthRouteContext): string | null {
   const seg = ctx.segmentPath;
@@ -77,7 +77,13 @@ export function resolveAuthRoute(ctx: AuthRouteContext): string | null {
   if (!ctx.onboardingCompleted) {
     return seg === 'onboarding' ? null : AUTH_PATHS.onboarding;
   }
-  if (inTabs || seg === 'settings' || seg.startsWith('medication/') || seg.startsWith('conflict/')) {
+  if (
+    inTabs ||
+    seg === 'settings' ||
+    seg.startsWith('medication/') ||
+    seg.startsWith('conflict/') ||
+    seg.startsWith('dose/')
+  ) {
     return null;
   }
   return AUTH_PATHS.tabs;
@@ -117,7 +123,10 @@ export function mapAuthError(raw: unknown): MappedAuthError {
     };
   }
   if (lower.includes('invalid login credentials') || lower.includes('invalid credentials')) {
-    return { kind: 'invalid-credentials', message: 'Incorrect email or password. Please try again.' };
+    return {
+      kind: 'invalid-credentials',
+      message: 'Incorrect email or password. Please try again.',
+    };
   }
   if (lower.includes('email not confirmed')) {
     return {
@@ -125,7 +134,10 @@ export function mapAuthError(raw: unknown): MappedAuthError {
       message: 'Please verify your email first — open the link we sent you.',
     };
   }
-  if (lower.includes('password') && (lower.includes('short') || lower.includes('least') || lower.includes('weak'))) {
+  if (
+    lower.includes('password') &&
+    (lower.includes('short') || lower.includes('least') || lower.includes('weak'))
+  ) {
     return {
       kind: 'weak-password',
       message:
@@ -133,7 +145,10 @@ export function mapAuthError(raw: unknown): MappedAuthError {
     };
   }
   if (lower.includes('rate limit') || lower.includes('too many')) {
-    return { kind: 'rate-limited', message: 'Too many attempts. Please wait a moment and try again.' };
+    return {
+      kind: 'rate-limited',
+      message: 'Too many attempts. Please wait a moment and try again.',
+    };
   }
   return { kind: 'unknown', message: 'Something went wrong. Please try again.' };
 }
@@ -160,7 +175,8 @@ export function parseOAuthCallback(url: string): OAuthCallbackParams {
   try {
     const hashIndex = url.indexOf('#');
     const queryIndex = url.indexOf('?');
-    const query = queryIndex >= 0 ? url.slice(queryIndex + 1, hashIndex >= 0 ? hashIndex : url.length) : '';
+    const query =
+      queryIndex >= 0 ? url.slice(queryIndex + 1, hashIndex >= 0 ? hashIndex : url.length) : '';
     const fragment = hashIndex >= 0 ? url.slice(hashIndex + 1) : '';
     const params = new URLSearchParams(`${query}&${fragment}`);
     out.code = params.get('code');

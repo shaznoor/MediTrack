@@ -13,6 +13,7 @@ import { DoseError, type DoseEntry, type DoseRepository, type NewAnswer } from '
 import type { Reader, SqlValue, Writer } from './database';
 import { plannedFromRow, plannedToRow, refreshDue, type DueState } from './plans';
 import { upsert, type Context, type EntryStateRow } from './store';
+import { decideIn, questionIds, readQuestion } from './dose-sync';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -313,6 +314,22 @@ export function createDoseRepository(
         await store(w, ctx, ownerId, dose, before, answer);
         return entry(w, due, now, occurrenceId);
       }),
+
+    questions: () =>
+      read('questions', async (w, due, now) => {
+        const doses: DoseEntry[] = [];
+        for (const { id } of await questionIds(w)) doses.push(await entry(w, due, now, id));
+        return doses;
+      }),
+
+    question: (occurrenceId) =>
+      read('question', async (w, due, now) => {
+        const sides = await readQuestion(w, occurrenceId);
+        return sides && { dose: await entry(w, due, now, occurrenceId), ...sides };
+      }),
+
+    decide: (occurrenceId, keep, serverVersion) =>
+      write('decide', (w, ctx) => decideIn(w, { id: occurrenceId, keep, serverVersion }, ctx)),
   };
 }
 

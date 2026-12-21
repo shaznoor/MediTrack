@@ -49,8 +49,10 @@ export function DoseCard({
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
         accessibilityRole="button"
-        accessibilityLabel={[title, overline, when, status, instructions].filter(Boolean).join(', ')}
-        accessibilityHint="Opens the medication"
+        accessibilityLabel={[title, overline, when, status, instructions]
+          .filter(Boolean)
+          .join(', ')}
+        accessibilityHint="Opens the dose"
         style={[styles.row, { opacity: pressed ? 0.7 : 1 }]}
       >
         <MedicationIcon form={dose.form} />

@@ -9,6 +9,10 @@ import { Button, Icon, Text } from '../../components/ui';
 import type { AttentionItem } from '../../data/local/attention';
 import { useTheme } from '../../theme/useTheme';
 import { Notice } from '../medications/Notice';
+import type { DoseEntry } from '../../data/dose-repository';
+import { localDateOf, localTimeOf } from '../../domain/timezone';
+import { formatDay, getDeviceTimezone } from '../../lib/date';
+import { useDoseQuestions } from '../doses/hooks';
 import { useAttention, useRepairNotice, useSyncMessage } from './hooks';
 
 /** More than this on one list would push the medicines away; Settings shows all. */
@@ -24,15 +28,22 @@ export function SyncNotices({ medicationId }: { medicationId?: UUID }) {
   const conflicts = items.filter(
     (i) => i.state === 'conflict' && (!medicationId || i.medicationId === medicationId),
   );
+  const doses = (useDoseQuestions().data ?? []).filter(
+    (d) => !medicationId || d.medicationId === medicationId,
+  );
+  const all = conflicts.length + doses.length;
   return (
     <>
       {medicationId ? null : <RepairNotice />}
       {conflicts.slice(0, MOST).map((item) => (
         <ConflictNotice key={`${item.entity}-${item.id}`} item={item} />
       ))}
-      {conflicts.length > MOST ? (
+      {doses.slice(0, Math.max(0, MOST - conflicts.length)).map((dose) => (
+        <DoseQuestionNotice key={dose.occurrenceId} dose={dose} />
+      ))}
+      {all > MOST ? (
         <Button
-          title={`Show all ${conflicts.length} in Settings`}
+          title={`Show all ${all} in Settings`}
           variant="ghost"
           onPress={() => router.push('/settings')}
         />
@@ -60,6 +71,23 @@ export function ConflictNotice({ item }: { item: AttentionItem }) {
             params: { entity: item.entity, id: item.id },
           })
         }
+      />
+    </Notice>
+  );
+}
+
+export function DoseQuestionNotice({ dose }: { dose: DoseEntry }) {
+  const router = useRouter();
+  const zone = getDeviceTimezone();
+  const at = Date.parse(dose.scheduledAt);
+  return (
+    <Notice title={`A dose of ${dose.medicationName} was recorded differently on two devices`}>
+      <Text variant="caption" color="secondary">
+        {`Planned for ${formatDay(localDateOf(at, zone))}, ${localTimeOf(at, zone)}. Both answers are kept until you choose.`}
+      </Text>
+      <Button
+        title="Choose an answer"
+        onPress={() => router.push({ pathname: '/dose/[id]', params: { id: dose.occurrenceId } })}
       />
     </Notice>
   );
@@ -120,7 +148,8 @@ export function RepairNotice() {
       </Text>
       {lost ? (
         <Text variant="caption" color="danger">
-          Recent changes that weren’t synced may be lost. Please check your medicines and their times.
+          Recent changes that weren’t synced may be lost. Please check your medicines and their
+          times.
         </Text>
       ) : null}
       <Button title="OK, I’ve read this" variant="secondary" onPress={confirm} />

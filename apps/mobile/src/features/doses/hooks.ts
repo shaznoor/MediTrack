@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { ISODate } from '@meditrack/types';
+import type { ISODate, UUID } from '@meditrack/types';
 
 import { useToast } from '../../components/ui';
-import { DoseError, type DoseEntry } from '../../data/dose-repository';
+import { DoseError, type DoseEntry, type NewAnswer } from '../../data/dose-repository';
+import { useSyncState } from '../../data/sync/state';
 import { dosesOf, recordsDoses } from '../../data/repositories';
 import { useAuthStore } from '../../stores/auth-store';
 import { activeSchedulesKey } from '../schedules/hooks';
@@ -44,7 +45,11 @@ export function useAnsweredDoses(enabled: boolean) {
   });
 }
 
-const SAVED = { taken: 'Recorded as taken.', skipped: 'Recorded as skipped.', pending: 'Taken back.' };
+const SAVED = {
+  taken: 'Recorded as taken.',
+  skipped: 'Recorded as skipped.',
+  pending: 'Taken back.',
+};
 
 /** One tap on Today: taken now, skipped, or the answer taken back. */
 export function useQuickAnswer(dose: DoseEntry) {
@@ -68,6 +73,67 @@ export function useQuickAnswer(dose: DoseEntry) {
     onSuccess: (_, status) => saved(SAVED[status]),
     onError: (e) => toast(doseErrorMessage(e), 'error'),
     // Also after a refusal: what is shown was out of date then. Waited for, so that nothing is pressed twice.
+    onSettled: () => client.invalidateQueries({ queryKey: dosesKey(userId) }),
+  });
+}
+
+/** One dose with everything recorded for it, for the dose sheet. */
+export function useDose(occurrenceId: UUID) {
+  const userId = useUserId();
+  return useQuery({
+    queryKey: [...dosesKey(userId), 'one', occurrenceId],
+    queryFn: () => dosesOf(userId).get(occurrenceId),
+    enabled: recordsDoses && !!userId && !!occurrenceId,
+    refetchInterval: TICK,
+    retry: false,
+  });
+}
+
+/** Saves what the dose sheet says. `seen` is the answer that was on screen when it opened. */
+export function useSaveAnswer(occurrenceId: UUID) {
+  const userId = useUserId();
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: (v: { seen: NewAnswer | null; answer: NewAnswer }) =>
+      dosesOf(userId).answer(occurrenceId, v.seen, v.answer),
+    onSettled: () => client.invalidateQueries({ queryKey: dosesKey(userId) }),
+  });
+}
+
+/** Doses recorded differently on another device. Read only while the sync says there are questions. */
+export function useDoseQuestions() {
+  const userId = useUserId();
+  const changes = useSyncState((s) => s.changes);
+  const conflicts = useSyncState((s) => s.settled?.conflicts ?? 0);
+  return useQuery({
+    queryKey: [...dosesKey(userId), 'questions', changes, conflicts],
+    queryFn: () => dosesOf(userId).questions(),
+    enabled: recordsDoses && !!userId && conflicts > 0,
+    placeholderData: (old) => (conflicts > 0 ? old : undefined),
+    retry: false,
+  });
+}
+
+export function useDoseQuestion(occurrenceId: UUID, enabled: boolean) {
+  const userId = useUserId();
+  const changes = useSyncState((s) => s.changes);
+  return useQuery({
+    queryKey: [...dosesKey(userId), 'question', occurrenceId, changes],
+    queryFn: () => dosesOf(userId).question(occurrenceId),
+    enabled: enabled && recordsDoses && !!userId,
+    placeholderData: (old) => old,
+    retry: false,
+  });
+}
+
+export function useDecideDose(occurrenceId: UUID) {
+  const userId = useUserId();
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: (v: { keep: 'mine' | 'theirs'; serverVersion: number }) =>
+      dosesOf(userId).decide(occurrenceId, v.keep, v.serverVersion),
     onSettled: () => client.invalidateQueries({ queryKey: dosesKey(userId) }),
   });
 }

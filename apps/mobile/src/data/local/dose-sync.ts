@@ -561,22 +561,65 @@ async function settlePlans(w: Writer): Promise<void> {
  */
 export function decideQuestion(
   db: LocalDatabase,
+  question: { id: UUID; keep: 'mine' | 'theirs'; serverVersion: number },
+  ctx: Context,
+): Promise<'done' | 'changed'> {
+  return db.write((w) => decideIn(w, question, ctx));
+}
+
+/** The same, inside a transaction that is already open. */
+export async function decideIn(
+  w: Writer,
   { id, keep, serverVersion }: { id: UUID; keep: 'mine' | 'theirs'; serverVersion: number },
   ctx: Context,
 ): Promise<'done' | 'changed'> {
-  return db.write(async (w) => {
-    const c = await w.get<{ server_json: string; server_version: number }>(
-      "SELECT server_json, server_version FROM conflicts WHERE entity_type = 'dose' AND entity_id = ?",
-      id,
-    );
-    if (c?.server_version !== serverVersion) return 'changed';
-    const d = JSON.parse(c.server_json) as ServerDoseRow;
-    const { lost, answers } = allGiven(await waitingRows(w, id));
-    // Changed here since to what the server says: nothing is left to choose.
-    const agree = sameAnswer(answers[answers.length - 1]!, asAnswered(d));
-    const chosen = agree ? 'theirs' : keep;
-    const given = chosen === 'mine' || agree ? answers.slice(0, -1) : answers;
-    await storeDecision(w, ctx, d, chosen, answers, [...lost, ...asLost(given)]);
-    return 'done';
-  });
+  const c = await w.get<{ server_json: string; server_version: number }>(
+    "SELECT server_json, server_version FROM conflicts WHERE entity_type = 'dose' AND entity_id = ?",
+    id,
+  );
+  if (c?.server_version !== serverVersion) return 'changed';
+  const d = JSON.parse(c.server_json) as ServerDoseRow;
+  const { lost, answers } = allGiven(await waitingRows(w, id));
+  // Changed here since to what the server says: nothing is left to choose.
+  const agree = sameAnswer(answers[answers.length - 1]!, asAnswered(d));
+  const chosen = agree ? 'theirs' : keep;
+  const given = chosen === 'mine' || agree ? answers.slice(0, -1) : answers;
+  await storeDecision(w, ctx, d, chosen, answers, [...lost, ...asLost(given)]);
+  return 'done';
 }
+
+/** One answer as the user is shown it. */
+export interface ShownAnswer {
+  status: DoseStatus;
+  takenAt: ISODateTime | null;
+  note: string | null;
+  answeredAt: ISODateTime;
+}
+
+/** Both sides of an open question about a dose, or null if there is none. */
+export async function readQuestion(
+  r: Reader,
+  id: UUID,
+): Promise<{ mine: ShownAnswer; theirs: ShownAnswer; serverVersion: number } | null> {
+  const c = await r.get<{ server_json: string; server_version: number }>(
+    "SELECT server_json, server_version FROM conflicts WHERE entity_type = 'dose' AND entity_id = ?",
+    id,
+  );
+  if (!c) return null;
+  const { answers } = allGiven(await waitingRows(r, id));
+  const last = answers[answers.length - 1];
+  if (!last) return null;
+  const d = JSON.parse(c.server_json) as ServerDoseRow;
+  return {
+    mine: { status: last.status, takenAt: last.takenAt && iso(last.takenAt), note: last.note, answeredAt: iso(last.answeredAt) },
+    theirs: { status: d.status, takenAt: d.taken_at && iso(d.taken_at), note: d.note, answeredAt: iso(d.answered_at) },
+    serverVersion: c.server_version,
+  };
+}
+
+/** Doses with an open question, soonest planned first. */
+export const questionIds = (r: Reader): Promise<{ id: UUID }[]> =>
+  r.all(
+    `SELECT c.entity_id AS id FROM conflicts c JOIN dose_logs l ON l.occurrence_id = c.entity_id
+     WHERE c.entity_type = 'dose' ORDER BY l.scheduled_at, l.medication_name`,
+  );

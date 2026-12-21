@@ -76,6 +76,10 @@ check(
   mod.resolveAuthRoute({ ...authed, segmentPath: '(tabs)/index' }),
   null,
 );
+for (const screen of ['medication/[id]', 'conflict/[entity]/[id]', 'dose/[id]', 'settings']) {
+  check(`authed onboarded on ${screen} stays`, mod.resolveAuthRoute({ ...authed, segmentPath: screen }), null);
+}
+check('authed onboarded elsewhere -> tabs', mod.resolveAuthRoute({ ...authed, segmentPath: 'unknown' }), '/(tabs)');
 check(
   'authed not onboarded -> onboarding',
   mod.resolveAuthRoute({ ...authed, onboardingCompleted: false, segmentPath: 'welcome' }),

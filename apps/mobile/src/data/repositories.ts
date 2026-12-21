@@ -91,6 +91,9 @@ export function dosesOf(userId: UUID | undefined): DoseRepository {
     medications: () => ask((r) => r.medications()),
     get: (id) => ask((r) => r.get(id)),
     answer: (id, seen, answer) => ask((r) => r.answer(id, seen, answer)),
+    questions: () => ask((r) => r.questions()),
+    question: (id) => ask((r) => r.question(id)),
+    decide: (id, keep, serverVersion) => ask((r) => r.decide(id, keep, serverVersion)),
   };
 }
 

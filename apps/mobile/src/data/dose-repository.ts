@@ -77,6 +77,23 @@ export type AnsweredDose = Pick<
   'occurrenceId' | 'medicationId' | 'scheduledLocalDate' | 'scheduledLocalTime'
 >;
 
+/** One answer of a question, as the user is shown it. */
+export interface ShownAnswer {
+  status: DoseLog['status'];
+  takenAt: ISODateTime | null;
+  note: string | null;
+  answeredAt: ISODateTime;
+}
+
+/** A dose recorded differently on this phone and on another device. */
+export interface DoseQuestion {
+  dose: DoseEntry;
+  mine: ShownAnswer;
+  theirs: ShownAnswer;
+  /** What the decision is about: if the other device's answer changes, it is asked again. */
+  serverVersion: number;
+}
+
 /** What the user says about a dose. The id and the moment are added where it is stored. */
 export type NewAnswer = Pick<DoseAnswer, 'status' | 'takenAt' | 'note'>;
 
@@ -100,6 +117,15 @@ export interface DoseRepository {
    * nothing is changed and the error is 'conflict'.
    */
   answer(occurrenceId: UUID, seen: NewAnswer | null, answer: NewAnswer): Promise<DoseEntry>;
+  /** Doses recorded differently on another device, soonest first. */
+  questions(): Promise<DoseEntry[]>;
+  /** Null if there is no question (any more). */
+  question(occurrenceId: UUID): Promise<DoseQuestion | null>;
+  /**
+   * Keeps one of the two answers. 'changed' if the other device's answer isn't
+   * the one shown any more: nothing is changed then.
+   */
+  decide(occurrenceId: UUID, keep: 'mine' | 'theirs', serverVersion: number): Promise<'done' | 'changed'>;
 }
 
 const unsupported = () => Promise.reject(new DoseError('unsupported'));
@@ -112,4 +138,7 @@ export const noDoses: DoseRepository = {
   medications: unsupported,
   get: unsupported,
   answer: unsupported,
+  questions: unsupported,
+  question: unsupported,
+  decide: unsupported,
 };

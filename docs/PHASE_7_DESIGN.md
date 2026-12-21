@@ -1,6 +1,6 @@
 # Phase 7 — Dose tracking and history: design report, revision 2
 
-Date: 2026-12-18 · Based on commit `a32915f` · Status: **approved with all twelve recommendations. Steps 1 to 5 are done; the migration is applied to `meditrack-dev`.**
+Date: 2026-12-18 · Based on commit `a32915f` · Status: **approved with all twelve recommendations. Steps 1 to 6 are done; the migration is applied to `meditrack-dev`.**
 
 > **Step 1, 2026-12-18.** Migration `20261219120000_dose_tracking.sql` and its tests (`supabase/tests/plans-api.mjs`, `doses-api.mjs`). Tightened since the approved draft: made-up timezones such as "Mars+3", which Postgres accepts, are refused; plans sent from a phone are checked for impossible dates, repeated times, unknown weekdays and size; the time of a conflict decision is checked like any answer. All tests of rules go through the API or as the database owner in the two files above, so the planned `doses_security.sql` isn't needed. **Appendix B is the migration file itself from now on.**
 >
@@ -28,6 +28,12 @@ Date: 2026-12-18 · Based on commit `a32915f` · Status: **approved with all twe
 > - Fixed from step 4: if the server's answer left a dose out, the phone sent it again forever. The sync run now stops and the dose waits.
 > - Other days still show only the plan. A dose shown as Missed was tested only in screen tests, not on the phone.
 > - The phone build was made on this computer from the Phase 6 build with today's app code and a test signature, so it replaced the installed app.
+
+> **Step 6, 2026-12-21.** Pressing a dose on Today opens the dose sheet (`features/doses/DoseScreen.tsx`, route `app/dose/[id].tsx`): Taken, Skipped or Not recorded, the day and time taken, an optional note (500 characters), and every earlier answer. Nothing changes without Save; leaving with changes asks first. A dose recorded differently on another device shows both answers instead, with two equal buttons, and Today and Settings list such doses (`SyncNotices`, `SyncSection`). The repository has `questions`, `question` and `decide` for this (`data/local/doses.ts`, `decideIn` and `readQuestion` in `dose-sync.ts`). Tests: 9 on the sheet in `offline.test.tsx`, the signed-in screens in `verify-auth-utils`. Checked on the Android phone: the sheet in dark and light, a corrected time with a note reaching the server as a correction. Notes:
+> - Found on the phone: the sign-in gate sent every screen it didn't know back to Today, so the sheet didn't open. `dose/` is now allowed, with a test for each signed-in screen.
+> - If the dose is changed elsewhere while the sheet is open, Save changes nothing, says so, and the sheet then shows what is stored.
+> - A note alone keeps the stored time taken to the second, so it is recorded as a note, not a correction.
+> - Not tried on the phone: the question with two devices, which needs a second signed-in device. It is tested with real requests in `sync-doses` and on screen in `offline.test.tsx`.
 
 Sections 1 to 14 are the report as approved.
 

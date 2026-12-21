@@ -173,7 +173,9 @@ export function TodayScreen() {
                         today={today}
                         deviceZone={device}
                         instructions={details.get(dose.medicationId)?.instructions ?? null}
-                        onPress={() => openMedication(dose.medicationId)}
+                        onPress={() =>
+                          router.push({ pathname: '/dose/[id]', params: { id: dose.occurrenceId } })
+                        }
                       />
                     ))}
                   </View>

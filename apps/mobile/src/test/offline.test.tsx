@@ -21,6 +21,7 @@ import { MedicationListScreen } from '../features/medications/MedicationListScre
 import { useReminderHealth } from '../features/reminders/health';
 import { ReminderSync } from '../features/reminders/ReminderSync';
 import { ScheduleScreen } from '../features/schedules/ScheduleScreen';
+import { DoseScreen } from '../features/doses/DoseScreen';
 import { ConflictScreen } from '../features/sync/ConflictScreen';
 import { SyncRunner } from '../features/sync/SyncRunner';
 import { SyncSection } from '../features/sync/SyncSection';
@@ -54,6 +55,8 @@ const mockOnServer = (
 };
 /** Makes the server refuse every change as invalid. */
 let mockRefuse = false;
+/** What the server says about sent doses; by default it isn't ready for them. */
+let mockDoseAnswer: ((d: Record<string, unknown>) => object) | null = null;
 let mockNetwork: (s: { isConnected: boolean }) => void = () => undefined;
 const mockFiles = new Map<string, unknown>();
 const mockRouter = { back: jest.fn(), push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() };
@@ -142,7 +145,9 @@ jest.mock('../data/sync/gateway', () => {
       // Nothing is stored here, so every answer goes on waiting.
       sendDoses: async (doses: { occurrence_id: string }[]) => {
         online();
-        return doses.map((d) => ({ occurrence_id: d.occurrence_id, result: 'refused', why: 'later', dose: null }));
+        return doses.map((d) =>
+          mockDoseAnswer?.(d) ?? { occurrence_id: d.occurrence_id, result: 'refused', why: 'later', dose: null },
+        );
       },
       // As the server does by itself: the plan of everything it has.
       pullDoses: async (after: number) => {
@@ -191,6 +196,7 @@ let onAppState: ((s: string) => void)[] = [];
 beforeEach(() => {
   mockOnline = true;
   mockRefuse = false;
+  mockDoseAnswer = null;
   mockServer = { [USER]: { medications: [medication()], schedules: [schedule()], profile: null }, [OTHER]: { medications: [], schedules: [], profile: null } };
   mockSent.length = 0;
   mockFiles.clear();
@@ -678,10 +684,11 @@ describe('doses on Today', () => {
     expect(history.map((h) => h.toStatus)).toEqual(['taken', 'pending', 'skipped']);
   });
 
-  test('pressing a dose opens the medication and records nothing', async () => {
+  test('pressing a dose opens the dose and records nothing', async () => {
     await today('08:05');
     await press(/^Placebex/);
-    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/medication/[id]', params: { id: MED } });
+    const [dose] = (await openData()!.doses.today()).doses;
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/dose/[id]', params: { id: dose!.occurrenceId } });
     expect(await accounts!.unsent()).toBe(0);
   });
 
@@ -775,5 +782,219 @@ describe('doses on Today', () => {
     expect(await screen.findByText(/Recorded differently on another device/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^(Taken|Skip|Undo)/ })).toBeNull();
     spy.mockRestore();
+  });
+});
+
+describe('the dose sheet', () => {
+  const clock = (text: string) =>
+    jest.useFakeTimers({
+      now: new Date(`2026-01-05T${text}:00Z`),
+      doNotFake: [
+        'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate',
+        'nextTick', 'queueMicrotask', 'performance', 'hrtime', 'requestAnimationFrame', 'cancelAnimationFrame',
+        'requestIdleCallback', 'cancelIdleCallback',
+      ],
+    });
+  /** The phone at 08:05 with today's 08:00 dose, optionally answered already. */
+  const ready = async (answer?: 'taken' | 'skipped') => {
+    clock('08:05');
+    await open();
+    await idle();
+    const [dose] = (await openData()!.doses.today()).doses;
+    if (answer) {
+      await act(async () => {
+        await openData()!.doses.answer(dose!.occurrenceId, null, {
+          status: answer,
+          takenAt: answer === 'taken' ? '2026-01-05T08:05:00.000Z' : null,
+          note: null,
+        });
+      });
+    }
+    return dose!.occurrenceId;
+  };
+  const sheet = async (id: string) => {
+    const view = await show(<DoseScreen occurrenceId={id} />);
+    await screen.findByText('Placebex, 20 mg');
+    return view;
+  };
+  const pick = async (hour: string, minute: string) => {
+    await press(/^Time taken/);
+    await fireEvent.press(screen.getByRole('radio', { name: `hour ${hour}` }));
+    await fireEvent.press(screen.getByRole('radio', { name: `minute ${minute}` }));
+    await press('Set time');
+  };
+  const stored = async (id: string) => openData()!.doses.get(id);
+
+  test('corrects the time taken and adds a note; the earlier answer stays', async () => {
+    const id = await ready('taken');
+    await sheet(id);
+    expect(screen.getByText('Recorded: taken at 08:05.')).toBeTruthy();
+    await pick('07', '50');
+    await fireEvent.changeText(screen.getByLabelText('Note'), '  with breakfast ');
+    await press('Save');
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    const { dose, history } = await stored(id);
+    expect(dose.record).toMatchObject({ status: 'taken', takenAt: '2026-01-05T07:50:00.000Z', note: 'with breakfast' });
+    expect(history.map((h) => [h.toStatus, h.reason])).toEqual([
+      ['taken', 'answer'],
+      ['taken', 'correction'],
+    ]);
+    expect(dose.corrected).toBe(true);
+  });
+
+  test('a note alone keeps the time taken to the second', async () => {
+    const id = await ready();
+    await act(async () => {
+      await openData()!.doses.answer(id, null, { status: 'taken', takenAt: '2026-01-05T08:04:31.250Z', note: null });
+    });
+    await sheet(id);
+    await fireEvent.changeText(screen.getByLabelText('Note'), 'late');
+    await press('Save');
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    const { dose, history } = await stored(id);
+    expect(dose.record).toMatchObject({ takenAt: '2026-01-05T08:04:31.250Z', note: 'late' });
+    expect(history.map((h) => h.reason)).toEqual(['answer', 'note']);
+  });
+
+  test('nothing changes without Save', async () => {
+    const id = await ready('taken');
+    await sheet(id);
+    await fireEvent.press(screen.getByRole('radio', { name: /Skipped/ }));
+    await press('Cancel');
+    expect(await screen.findByText('Discard changes?')).toBeTruthy();
+    await press('Discard');
+    expect(mockRouter.back).toHaveBeenCalled();
+    const { dose, history } = await stored(id);
+    expect(dose.record!.status).toBe('taken');
+    expect(history).toHaveLength(1);
+  });
+
+  test('a time in the future is refused on the phone, and nothing is saved', async () => {
+    const id = await ready();
+    await sheet(id);
+    expect(screen.queryByRole('radio', { name: /Not recorded/ })).toBeNull();
+    await fireEvent.press(screen.getByRole('radio', { name: /Taken/ }));
+    await pick('09', '00');
+    await press('Save');
+    expect(await screen.findByText('The time taken can’t be in the future.')).toBeTruthy();
+    expect(mockRouter.back).not.toHaveBeenCalled();
+    expect((await stored(id)).dose.record).toBeNull();
+  });
+
+  test('taken back from the sheet: no answer, and every earlier one listed', async () => {
+    const id = await ready('skipped');
+    await sheet(id);
+    expect(screen.getByText('Earlier answers')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: /Not recorded/ }));
+    await press('Save');
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    const { dose, history } = await stored(id);
+    expect(dose.record!.status).toBe('pending');
+    expect(dose.state).toBe('due');
+    expect(history.map((h) => h.toStatus)).toEqual(['skipped', 'pending']);
+  });
+
+  test('answered elsewhere while the sheet was open: nothing is overwritten', async () => {
+    const id = await ready('taken');
+    await sheet(id);
+    await fireEvent.press(screen.getByRole('radio', { name: /Skipped/ }));
+    await act(async () => {
+      await openData()!.doses.answer(id, { status: 'taken', takenAt: '2026-01-05T08:05:00.000Z', note: null }, {
+        status: 'taken',
+        takenAt: '2026-01-05T08:01:00.000Z',
+        note: null,
+      });
+    });
+    await press('Save');
+    expect(await screen.findByText(/recorded somewhere else since you opened it/)).toBeTruthy();
+    expect((await stored(id)).dose.record).toMatchObject({ status: 'taken', takenAt: '2026-01-05T08:01:00.000Z' });
+    // The sheet now shows what is stored, and can be saved from there.
+    expect(await screen.findByText('Recorded: taken at 08:01.')).toBeTruthy();
+    expect(mockRouter.back).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('radio', { name: /Skipped/ }));
+    await press('Save');
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect((await stored(id)).dose.record!.status).toBe('skipped');
+  });
+
+  /** The server has "skipped, felt unwell" from another device for the dose this phone sends. */
+  const answeredElsewhere = () => {
+    mockDoseAnswer = (d) => {
+      mockDoseAnswer = null;
+      const { answers: _a, expected_version: _e, keep: _k, not_kept: _n, ...planned } = d;
+      const at = '2026-01-05T08:02:00.000Z';
+      return {
+        occurrence_id: d.occurrence_id,
+        result: 'conflict',
+        why: null,
+        dose: {
+          ...planned,
+          user_id: USER,
+          status: 'skipped',
+          taken_at: null,
+          answered_at: at,
+          note: 'felt unwell',
+          version: 1,
+          history: [
+            { version: 1, answer_id: '6f1d1b9e-1111-4c2b-9a51-000000000001', from_status: null, to_status: 'skipped',
+              from_taken_at: null, to_taken_at: null, reason: 'answer', not_kept: null, answered_at: at },
+          ],
+        },
+      };
+    };
+  };
+
+  test('two answers: Today asks, the sheet shows both, and the other one is kept', async () => {
+    const id = await ready();
+    answeredElsewhere();
+    const today = await show(<TodayScreen />);
+    await press('Taken, Placebex, 20 mg, 08:00');
+    await idle();
+    expect(await screen.findByText('A dose of Placebex was recorded differently on two devices')).toBeTruthy();
+    await press('Choose an answer');
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/dose/[id]', params: { id } });
+    await today.unmount();
+
+    await show(<DoseScreen occurrenceId={id} />);
+    expect(await screen.findByText('On this phone')).toBeTruthy();
+    expect(screen.getByText('Taken at 08:05')).toBeTruthy();
+    expect(screen.getByText('Skipped')).toBeTruthy();
+    expect(screen.getByText('felt unwell')).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: /Taken/ })).toBeNull();
+    await press('Keep the other answer');
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    const { dose, history } = await stored(id);
+    expect(dose.question).toBe(false);
+    expect(dose.record).toMatchObject({ status: 'skipped', note: 'felt unwell' });
+    const decision = history[history.length - 1]!;
+    expect(decision.reason).toBe('conflict');
+    expect(decision.notKept).toEqual([expect.objectContaining({ by: 'device', status: 'taken' })]);
+  });
+
+  test('two answers, this phone’s kept: the other answer is still in the history', async () => {
+    const id = await ready();
+    answeredElsewhere();
+    await act(async () => {
+      await openData()!.doses.answer(id, null, { status: 'taken', takenAt: '2026-01-05T08:05:00.000Z', note: null });
+    });
+    await idle();
+    await show(<DoseScreen occurrenceId={id} />);
+    await press('Keep this phone’s answer');
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    const { dose, history } = await stored(id);
+    expect(dose.record!.status).toBe('taken');
+    expect(history[history.length - 1]!.notKept).toEqual([expect.objectContaining({ by: 'server', status: 'skipped' })]);
+  });
+
+  test('the other answer changed meanwhile: nothing is decided, it is asked again', async () => {
+    const id = await ready();
+    answeredElsewhere();
+    await act(async () => {
+      await openData()!.doses.answer(id, null, { status: 'taken', takenAt: '2026-01-05T08:05:00.000Z', note: null });
+    });
+    await idle();
+    const q = (await openData()!.doses.question(id))!;
+    expect(await act(() => openData()!.doses.decide(id, 'mine', q.serverVersion + 1))).toBe('changed');
+    expect((await stored(id)).dose.question).toBe(true);
   });
 });

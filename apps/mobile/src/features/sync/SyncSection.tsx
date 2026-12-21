@@ -22,7 +22,8 @@ import { useSyncState } from '../../data/sync/state';
 import { formatDateTime } from '../../lib/date';
 import { useAuthStore } from '../../stores/auth-store';
 import { useAttention, useRefused } from './hooks';
-import { ConflictNotice, RepairNotice } from './SyncNotices';
+import { useDoseQuestions } from '../doses/hooks';
+import { ConflictNotice, DoseQuestionNotice, RepairNotice } from './SyncNotices';
 
 const describe = (s: SyncStatus, guestEnded: boolean): string => {
   if (guestEnded) return 'Stopped';
@@ -40,6 +41,7 @@ export function SyncSection() {
   const status = useSyncState((s) => s.status);
   const guestEnded = useAuthStore((s) => s.sessionEnded && s.isAnonymous);
   const items = useAttention().data ?? [];
+  const doses = useDoseQuestions().data ?? [];
   const [busy, setBusy] = useState(false);
   // The web preview has nothing to sync.
   if (!accounts) return null;
@@ -54,6 +56,9 @@ export function SyncSection() {
           <RefusedChange key={`${item.entity}-${item.id}`} item={item} />
         ),
       )}
+      {doses.map((dose) => (
+        <DoseQuestionNotice key={dose.occurrenceId} dose={dose} />
+      ))}
       <ListGroup>
         <ListRow label="Status" value={status ? describe(status, guestEnded) : 'Not started'} />
         <ListRow
@@ -64,8 +69,8 @@ export function SyncSection() {
       </ListGroup>
       {guestEnded ? (
         <Text variant="caption" color="secondary">
-          The server has closed this guest account, so it can’t sync any more. You can keep using the
-          data on this phone.
+          The server has closed this guest account, so it can’t sync any more. You can keep using
+          the data on this phone.
         </Text>
       ) : (
         <>
