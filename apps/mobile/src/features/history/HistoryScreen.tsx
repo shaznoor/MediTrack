@@ -295,9 +295,9 @@ function DayCell({
         {String(Number(date.slice(8)))}
       </Text>
       <View style={styles.dots}>
-        {counts?.taken ? <Mark kind="taken" /> : null}
-        {counts?.skipped ? <Mark kind="skipped" /> : null}
-        {counts?.missed ? <Mark kind="missed" /> : null}
+        {counts?.taken ? <Mark kind="taken" onBrand={selected} /> : null}
+        {counts?.skipped ? <Mark kind="skipped" onBrand={selected} /> : null}
+        {counts?.missed ? <Mark kind="missed" onBrand={selected} /> : null}
       </View>
     </Pressable>
   );
@@ -305,10 +305,12 @@ function DayCell({
 
 type MarkKind = 'taken' | 'skipped' | 'missed';
 
-/** Told apart by shape as well as colour: a dot, a ring and a square. */
-function Mark({ kind }: { kind: MarkKind }) {
+/** Told apart by shape as well as colour: a dot, a ring and a square. On the selected day, by shape alone. */
+function Mark({ kind, onBrand = false }: { kind: MarkKind; onBrand?: boolean }) {
   const theme = useTheme();
-  const color = { taken: theme.colors.success, skipped: theme.colors.textSecondary, missed: theme.colors.danger }[kind];
+  const color = onBrand
+    ? theme.colors.textOnBrand
+    : { taken: theme.colors.success, skipped: theme.colors.textSecondary, missed: theme.colors.danger }[kind];
   return (
     <View
       testID={`mark-${kind}`}

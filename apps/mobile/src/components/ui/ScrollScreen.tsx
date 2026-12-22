@@ -1,5 +1,5 @@
 import React from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../../theme/useTheme';
@@ -19,9 +19,10 @@ export function ScrollScreen({ inTabs = false, refreshControl, scrollRef, childr
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    // Android resizes the window for the keyboard itself; on iOS the content makes room.
+    // Pads by the part the keyboard really covers, whether or not Android resized the window.
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      testID="frame"
+      behavior="padding"
       style={[styles.screen, { backgroundColor: theme.colors.background }]}
     >
       <ScreenHeader {...header} />

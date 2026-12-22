@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
   BackHandler,
+  Keyboard,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -40,6 +40,15 @@ export function FormScreen({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  useEffect(() => {
+    const subs = [
+      Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true)),
+      Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false)),
+    ];
+    return () => subs.forEach((s) => s.remove());
+  }, []);
 
   const leave = () => {
     if (saving) return;
@@ -60,8 +69,10 @@ export function FormScreen({
 
   return (
     <KeyboardAvoidingView
-      // Android resizes the window for the keyboard itself; padding there counts it twice.
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      // Pads by the part the keyboard really covers: nothing where Android has already
+      // resized the window, its full height where the app draws edge to edge.
+      testID="frame"
+      behavior="padding"
       style={[styles.flex, { backgroundColor: theme.colors.background }]}
     >
       <ScreenHeader title={title} onBack={leave} />
@@ -73,11 +84,13 @@ export function FormScreen({
         {children}
       </ScrollView>
       <View
+        testID="form-save-bar"
         style={[
           styles.footer,
           {
             borderTopColor: theme.colors.border,
-            paddingBottom: insets.bottom + spacing.md,
+            // The keyboard covers the phone's own bar, so no room is left for it then.
+            paddingBottom: (keyboardOpen ? 0 : insets.bottom) + spacing.md,
           },
         ]}
       >

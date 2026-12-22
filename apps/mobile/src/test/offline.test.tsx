@@ -10,6 +10,8 @@ import React from 'react';
 import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { lightColors } from '@meditrack/ui-tokens';
+
 import { ToastProvider } from '../components/ui';
 import { accounts, openAccount, openData } from '../data/account';
 import { useSyncState } from '../data/sync/state';
@@ -1043,6 +1045,9 @@ describe('History', () => {
     expect(screen.getAllByTestId('mark-missed')).toHaveLength(1);
     expect(screen.queryByTestId('mark-skipped')).toBeNull();
     expect(screen.getAllByTestId('mark-skipped', { includeHiddenElements: true })).toHaveLength(1);
+    // The selected day (today) is filled with the brand colour: its mark takes the text colour on it.
+    expect(screen.getByTestId('mark-missed')).toHaveStyle({ backgroundColor: lightColors.textOnBrand });
+    expect(screen.getByTestId('mark-taken')).toHaveStyle({ backgroundColor: lightColors.success });
     // Today is shown first: its dose was missed.
     expect(await screen.findByRole('button', { name: /^Placebex, 20 mg, 08:00, Missed/ })).toBeTruthy();
     expect(screen.queryByText(/%/)).toBeNull();
