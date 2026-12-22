@@ -1,6 +1,6 @@
 # Phase 9 — Settings, Preferences and UX Polish: audit and design
 
-Status: **design approved by the owner (2026-12-21) with the recommended decisions; Step 1 (audit) done.** Steps 2–8 each need approval. Phase 8 is deferred and not part of this phase.
+Status: **all steps done; phase accepted by the owner 2026-12-22.** Design approved 2026-12-21 with the recommended decisions. What was and wasn't checked on a phone is in DEVELOPMENT_ROADMAP.md. Phase 8 is deferred and not part of this phase.
 
 ## 1. Audit of what exists (codebase at `4c9f8b1`)
 

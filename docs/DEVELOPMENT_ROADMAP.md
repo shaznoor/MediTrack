@@ -63,12 +63,23 @@ Reason: the core app already has substantial functionality; the essential experi
 
 Deferred features: enhanced Today dashboard (daily summary), monthly calendar with planned future days, daily/weekly/monthly reports, medication-wise breakdown, historical analytics. These are not moved into any other phase without owner approval.
 
-## Current MVP work (after Phase 7)
+## Phase 9 — Settings, Preferences and UX Polish ✅ (accepted by the owner 2026-12-22)
+
+One Settings page in `src/features/settings`; name and home time zone edited on their own screens; the theme remembered on the phone; clearer reminder and sync wording; labels, keyboard room and shaped History marks. No migration or new dependency. Code up to `66fbf8d`.
+
+- Seen on the Android phone in the installed build (`3c17833`): Settings, refusing and cancelling a home time zone change, the remembered theme, reminders set again after a restart, a missed dose on Today and in History.
+- Seen on the phone in Expo Go only (`66fbf8d`): forms making room for the keyboard.
+- Not seen on a phone: the mark colour on the selected day (automated test only), saving a new name or home time zone, the "changed on another device" message, large system text, screen readers. iOS untested.
+- Left out by decision or waiting on the owner: grace window and language, legal and support links, app icon artwork, deletion and export.
+
+Details: PHASE_9_DESIGN.md.
+
+## Current MVP work (after Phase 9)
 
 The remaining MVP work, as already listed in this roadmap (not renumbered here):
 
-- Phase 7 follow-ups: the phone checks still open (missed doses, the two-device question) and improving the existing Today experience where necessary.
-- Settings and account management (FEATURES §8; deletion/export under "Account lifecycle" below).
+- Phase 7 follow-ups: the phone check still open (the two-device question) and improving the existing Today experience where necessary.
+- What Phase 9 left open (above), and account management (FEATURES §8; deletion/export under "Account lifecycle" below).
 - Security and privacy review (hardening below; SECURITY.md).
 - Offline synchronization and reliability verification, including Phase 5 reboot/update checks on an installed build.
 - Android and iOS installed-build testing.
@@ -77,7 +88,7 @@ The remaining MVP work, as already listed in this roadmap (not renumbered here):
 
 ## Remaining scope of the original Phase 3 — schedules, notifications, offline sync; history/calendar/adherence; web landing
 
-**Note (2026-12-21):** schedules, notifications, offline sync and dose history are done (Phases 4–7). The **Calendar** and **Adherence** items below are deferred with Phase 8 (counts only, no percentage, per PHASE_8_DESIGN.md §5). Settings completion and the web landing remain MVP work.
+**Note (2026-12-21):** schedules, notifications, offline sync and dose history are done (Phases 4–7). The **Calendar** and **Adherence** items below are deferred with Phase 8 (counts only, no percentage, per PHASE_8_DESIGN.md §5). Settings was completed in Phase 9 apart from the items listed there; the web landing remains MVP work.
 
 Goal: the core reminder loop (carried from the original Phase 2 scope: medication CRUD + migrations/RLS for clinical tables, schedule/occurrence `domain/` engine with DST tests, dose materialization with immutable status history, SQLite mirror + outbox sync, local-notification reconciliation, fully-wired Today screen), then review/reporting surfaces and public web presence.
 
