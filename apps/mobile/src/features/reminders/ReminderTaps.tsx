@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { forgetTappedNotification, useTappedNotification } from '../../data/notification-gateway';
 import { parseReminderPayload } from '../../domain/reminder-plan';
 import { useAuthStore } from '../../stores/auth-store';
+import { isAppScreen, segmentsToPath } from '../auth/auth-utils';
 
 /**
  * Opens the medication a tapped reminder belongs to. Tapping records nothing:
@@ -12,7 +13,7 @@ import { useAuthStore } from '../../stores/auth-store';
 export function ReminderTaps() {
   const router = useRouter();
   const pathname = usePathname();
-  const group = useSegments()[0] as string | undefined;
+  const inApp = isAppScreen(segmentsToPath(useSegments()));
   const status = useAuthStore((s) => s.status);
   const tapped = useTappedNotification();
 
@@ -25,13 +26,13 @@ export function ReminderTaps() {
       return;
     }
     // After a cold start, wait until the sign-in gate has let the user into the app.
-    if (!group || !['(tabs)', 'medication', 'settings', 'conflict'].includes(group)) return;
+    if (!inApp) return;
     forgetTappedNotification();
     if (pathname !== `/medication/${payload.medicationId}`) {
       // A deleted medication, or another account's, shows "Medication not found" there.
       router.push({ pathname: '/medication/[id]', params: { id: payload.medicationId } });
     }
-  }, [tapped, status, group, pathname, router]);
+  }, [tapped, status, inApp, pathname, router]);
 
   return null;
 }

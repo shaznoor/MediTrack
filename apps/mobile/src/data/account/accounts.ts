@@ -231,6 +231,14 @@ export function createAccounts({
         return 'left';
       }),
 
+    /** Removes everything this phone has of an account that no longer exists. */
+    forget: (userId: UUID): Promise<void> =>
+      inTurn(async () => {
+        if (current?.account.userId === userId) await close();
+        await removeFiles(userId);
+        await setKept(userId, false);
+      }),
+
     /** Whether changes of someone who signed out are waiting for them. */
     hasKept: async (): Promise<boolean> => (await keptIds()).length > 0,
 

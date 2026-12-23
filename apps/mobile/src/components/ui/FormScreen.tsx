@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '@meditrack/ui-tokens';
 
 import { useTheme } from '../../theme/useTheme';
-import { Button } from './Button';
+import { Button, type ButtonVariant } from './Button';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ScreenHeader } from './ScreenHeader';
 import { Text } from './Text';
@@ -21,6 +21,7 @@ import { Text } from './Text';
 export function FormScreen({
   title,
   saveLabel,
+  saveVariant,
   saving,
   isDirty,
   problem,
@@ -30,6 +31,7 @@ export function FormScreen({
 }: {
   title: string;
   saveLabel: string;
+  saveVariant?: ButtonVariant;
   saving: boolean;
   isDirty: boolean;
   problem: string | null;
@@ -109,7 +111,7 @@ export function FormScreen({
             onPress={leave}
             style={styles.flex}
           />
-          <Button title={saveLabel} loading={saving} onPress={onSave} style={styles.flex} />
+          <Button title={saveLabel} variant={saveVariant} loading={saving} onPress={onSave} style={styles.flex} />
         </View>
       </View>
       <ConfirmDialog

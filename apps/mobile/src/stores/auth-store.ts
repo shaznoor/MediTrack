@@ -6,12 +6,20 @@ import type { UserProfile } from '@meditrack/types';
 
 import { accounts, isUsableOffline, openAccount, rememberProfile } from '../data/account';
 import type { LeaveHow } from '../data/account/accounts';
-import { authService, completeOAuthRedirect, isUserSigningOut } from '../features/auth/auth-service';
-import { isEmailUnconfirmed, isRecoveryCallback, type AuthStatus } from '../features/auth/auth-utils';
+import { completeAuthCallback, endReplacedSession, onArrival, type Arrival } from '../features/auth/auth-callback';
+import { authService, AuthServiceError, isUserSigningOut } from '../features/auth/auth-service';
+import {
+  accountExists,
+  deleteOnServer,
+  deletionNote,
+  prepareDeletion,
+  rememberDeletion,
+} from '../features/auth/delete-account';
+import { AUTH_REDIRECT_PATHS, isEmailUnconfirmed, type AuthStatus } from '../features/auth/auth-utils';
 import { profileService } from '../features/auth/profile-service';
 import { getDeviceTimezone } from '../lib/date';
 import { logger } from '../lib/logger';
-import { endedSession, readSavedSession, rememberSessionEnded } from '../lib/session-storage';
+import { endedSession, forgetSavedSession, readSavedSession, rememberSessionEnded } from '../lib/session-storage';
 import { getSupabaseClient } from '../lib/supabase';
 
 interface AuthState {
@@ -31,6 +39,10 @@ interface AuthState {
   /** Changes of someone who signed out are kept on this phone for them. */
   hasKeptChanges: boolean;
   passwordRecovery: boolean;
+  /** A link signed in to another account. Nothing has changed; the user has to choose. */
+  accountChange: { email: string | null } | null;
+  /** Why a link couldn't be used, to be shown once. */
+  linkProblem: string | null;
   isAnonymous: boolean;
   emailConfirmed: boolean;
 }
@@ -41,8 +53,12 @@ interface AuthStore extends AuthState {
   retry: () => void;
   setProfile: (p: UserProfile) => void;
   clearRecovery: () => void;
+  /** The user's choice about `accountChange`. False keeps everything as it is. */
+  answerAccountChange: (go: boolean) => Promise<void>;
   /** Signs out on this phone. 'waiting': there are changes to send after all, so nothing was done. */
   signOut: (how: LeaveHow) => Promise<'left' | 'waiting'>;
+  /** Deletes the account for good, then everything of it on this phone. If it rejects, all is as before. */
+  deleteAccount: (password: string) => Promise<void>;
 }
 
 let initialized = false;
@@ -63,6 +79,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   ...SIGNED_OUT,
   sessionEnded: false,
   hasKeptChanges: false,
+  accountChange: null,
+  linkProblem: null,
 
   setProfile: (profile) => {
     set({ profile, profileLoaded: true, profileFailed: false });
@@ -71,6 +89,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   clearRecovery: () => set({ passwordRecovery: false }),
   retry: () => undefined, // Replaced by init.
   signOut: async () => 'left', // Replaced by init.
+  deleteAccount: async () => undefined, // Replaced by init.
+  answerAccountChange: async () => undefined, // Replaced by init.
 
   init: async () => {
     if (initialized) return;
@@ -203,10 +223,70 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         if (result === 'left') await applySignedOut(false);
         return result as 'left' | 'waiting';
       },
+      deleteAccount: async (password) => {
+        const { user } = get();
+        if (!user || deleting) return;
+        const token = await prepareDeletion(user, password);
+        deleting = true;
+        try {
+          // Syncing stops first. If the server doesn't delete it, the account opens again.
+          const run = async () => {
+            await deleteOnServer(user.id, token);
+            deletedId = user.id;
+            await leaveDeleted();
+          };
+          await (accounts ? accounts.leave('discard', run) : run());
+          await removeDeleted(user.id);
+          await applySignedOut(false);
+        } finally {
+          deleting = false;
+        }
+      },
     });
 
+    let deleting = false;
+    let deletedId: string | null = null;
+    /** There is no going back from here, so nothing may stop it. */
+    const leaveDeleted = async () => {
+      try {
+        await authService.signOut();
+      } catch {
+        await forgetSavedSession().catch(() => logger.warn('session_not_removed'));
+      }
+    };
+    /** The note goes last: until then, the next start does this again. */
+    const removeDeleted = async (userId: string) => {
+      try {
+        await accounts?.forget(userId);
+        if ((await readSavedSession())?.user.id !== userId) await rememberDeletion(null);
+      } catch {
+        logger.warn('account_data_not_removed');
+      }
+    };
+    /** A deletion that was cut short by the app closing, or whose answer was lost. */
+    const finishDeletion = async () => {
+      try {
+        const note = await deletionNote();
+        if (!note) return;
+        const saved = await readSavedSession();
+        const mine = saved?.user.id === note.userId ? saved : null;
+        const exists = note.gone ? false : mine ? await accountExists(mine.access_token) : true;
+        if (exists === null) return; // Can't be told now; the next start asks again.
+        if (exists) return await rememberDeletion(null);
+        if (mine) await leaveDeleted();
+        await rememberSessionEnded(null);
+        await removeDeleted(note.userId);
+      } catch {
+        logger.warn('deletion_not_finished');
+      }
+    };
+    await finishDeletion();
+
     client.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT') {
+      if (session && session.user.id === deletedId) {
+        // A renewal that was under way: the library has just saved it again.
+        void leaveDeleted();
+      } else if (event === 'SIGNED_OUT') {
         void applySignedOut(!isUserSigningOut());
       } else if (
         session &&
@@ -215,39 +295,91 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         void applySession(session, event === 'PASSWORD_RECOVERY');
       }
     });
-    await restore();
-
-    const isAuthLink = (url: string) => url.includes('code=') || url.includes('access_token=');
-
-    /**
-     * Completes an auth redirect. Implicit-flow recovery links arrive as
-     * tokens + `type=recovery`; `setSession` then emits SIGNED_IN (not
-     * PASSWORD_RECOVERY), so flag recovery BEFORE the session lands —
-     * applySession preserves the flag and the gate forces reset-password.
-     */
-    const handleAuthLink = async (url: string) => {
-      const recovery = isRecoveryCallback(url);
-      const previous = get().passwordRecovery;
+    /** Marked first, so that the session opens on the new password and nowhere else. */
+    const adopt = async (session: Session, recovery: boolean) => {
+      const before = get().passwordRecovery;
       if (recovery) set({ passwordRecovery: true });
       try {
-        await completeOAuthRedirect(url);
-      } catch {
-        if (recovery) set({ passwordRecovery: previous });
-        logger.warn('auth_link_failed');
+        return await authService.adopt(session);
+      } catch (e) {
+        if (recovery) set({ passwordRecovery: before });
+        throw e;
       }
     };
 
-    // Cold-start deep link (app opened from email/OAuth redirect).
-    const initialUrl = await Linking.getInitialURL();
-    if (initialUrl && isAuthLink(initialUrl)) {
-      await handleAuthLink(initialUrl);
-      const refreshed = await client.auth.getSession();
-      if (refreshed.data.session) await applySession(refreshed.data.session);
-    }
+    /** Whoever this phone belongs to now. Throws if that can't be read: unknown isn't nobody. */
+    const currentUserId = async () => get().user?.id ?? (await readSavedSession())?.user.id ?? null;
 
-    // Deep links arriving while the app is running (email confirm, recovery, OAuth).
-    Linking.addEventListener('url', ({ url }) => {
-      if (isAuthLink(url)) void handleAuthLink(url);
+    /** An arrival for someone else, waiting for the user. Kept apart from the state, as it holds tokens. */
+    let waiting: { arrival: Arrival; from: string } | null = null;
+
+    onArrival(async (arrival) => {
+      let from: string | null;
+      try {
+        from = await currentUserId();
+      } catch {
+        await arrival.discard();
+        throw new AuthServiceError('unknown', 'Something went wrong. Please try again.');
+      }
+      if (!from) return adopt(arrival.session, arrival.recovery);
+      if (from === arrival.session.user.id) {
+        const old = await readSavedSession().catch(() => null);
+        const session = await adopt(arrival.session, arrival.recovery);
+        // Only now that the new one is in use, and without making the user wait.
+        if (old) void endReplacedSession(old);
+        return session;
+      }
+      if (waiting) {
+        await arrival.discard();
+        return null;
+      }
+      waiting = { arrival, from };
+      set({ accountChange: { email: arrival.session.user.email || null } });
+      return null;
     });
+
+    set({
+      answerAccountChange: async (go) => {
+        const asked = waiting;
+        if (!asked) return;
+        waiting = null;
+        const { arrival, from } = asked;
+        try {
+          // Someone else by now: the question was about another account.
+          if (!go || get().user?.id !== from) {
+            await arrival.discard();
+            return;
+          }
+          // Checked before leaving, so a sign-in that no longer works costs nothing.
+          const session = await arrival.confirm();
+          // Unsent changes stay in the account's own file. A guest agreed to lose theirs.
+          await get().signOut(get().isAnonymous ? 'discard' : 'keep');
+          await adopt(session, arrival.recovery);
+        } catch (e) {
+          await arrival.discard();
+          set({ linkProblem: e instanceof AuthServiceError ? e.message : 'Couldn’t switch accounts. Please try again.' });
+        } finally {
+          set({ accountChange: null });
+        }
+      },
+    });
+
+    await restore();
+
+    const handleLink = async (url: string) => {
+      try {
+        await completeAuthCallback(url);
+      } catch (e) {
+        // The sign-in page's own answer is reported by the screen that opened it.
+        const reported = url.includes(AUTH_REDIRECT_PATHS.callback) || (e as AuthServiceError).kind === 'cancelled';
+        if (!reported) {
+          set({ linkProblem: e instanceof AuthServiceError ? e.message : 'Something went wrong. Please try again.' });
+        }
+      }
+    };
+    // Links arriving while the app is running, then the one that may have started it.
+    Linking.addEventListener('url', ({ url }) => void handleLink(url));
+    const initialUrl = await Linking.getInitialURL();
+    if (initialUrl) await handleLink(initialUrl);
   },
 }));

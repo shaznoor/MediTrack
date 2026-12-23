@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 
 import { showRemindersWhileOpen } from '../src/data/notification-gateway';
+import { AccountChange } from '../src/features/auth/AccountChange';
 import { resolveAuthRoute, segmentsToPath } from '../src/features/auth/auth-utils';
 import { ReminderSync } from '../src/features/reminders/ReminderSync';
 import { ReminderTaps } from '../src/features/reminders/ReminderTaps';
@@ -62,6 +63,7 @@ function InnerLayout() {
       <SyncRunner />
       <ReminderSync />
       <ReminderTaps />
+      <AccountChange />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="welcome" />

@@ -2,7 +2,7 @@
 /**
  * Phase 2 auth-utils verification: transpiles src/features/auth/auth-utils.ts
  * with the project TypeScript compiler and checks route-gate decisions,
- * error mapping, and OAuth callback parsing.
+ * error mapping, and which sign-in links are accepted.
  * Run: node scripts/tests/verify-auth-utils.mjs (from apps/mobile).
  */
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -76,7 +76,7 @@ check(
   mod.resolveAuthRoute({ ...authed, segmentPath: '(tabs)/index' }),
   null,
 );
-for (const screen of ['medication/[id]', 'conflict/[entity]/[id]', 'dose/[id]', 'settings', 'profile/name', 'profile/timezone']) {
+for (const screen of ['medication/[id]', 'conflict/[entity]/[id]', 'dose/[id]', 'settings', 'profile/name', 'profile/timezone', 'profile/delete']) {
   check(`authed onboarded on ${screen} stays`, mod.resolveAuthRoute({ ...authed, segmentPath: screen }), null);
 }
 check('authed onboarded elsewhere -> tabs', mod.resolveAuthRoute({ ...authed, segmentPath: 'unknown' }), '/(tabs)');
@@ -130,22 +130,52 @@ check(
   false,
 );
 
-// Callback parsing
-const pkce = mod.parseOAuthCallback('meditrack://auth-callback?code=abc123');
-check('pkce code', pkce.code, 'abc123');
-const implicit = mod.parseOAuthCallback(
-  'meditrack://reset-password#access_token=AT&refresh_token=RT&type=recovery',
-);
+// Links that may complete a sign-in: only our own addresses, only one code, never tokens
+const uriOf = (path) => `meditrack://${path}`;
+const read = (url) => mod.readAuthCallback(url, uriOf);
+const refused = (reason) => ({ is: 'refused', reason });
+const CODE = '34e770dd-9ff9-416c-87fa-43b31d7ef225';
+for (const path of ['auth-callback', 'verify-email', 'reset-password']) {
+  check(`code at ${path}`, read(`meditrack://${path}?code=${CODE}`), { is: 'code', path, code: CODE });
+}
+check('trailing slash', read(`meditrack://auth-callback/?code=${CODE}#`).is, 'code');
+check('Expo Go address', mod.readAuthCallback(`exp://10.0.0.1:8081/--/verify-email?code=${CODE}`, (p) => `exp://10.0.0.1:8081/--/${p}`).is, 'code');
 check(
-  'implicit tokens',
-  [implicit.accessToken, implicit.refreshToken, implicit.type],
-  ['AT', 'RT', 'recovery'],
+  'tokens (once accepted here) are refused',
+  read('meditrack://reset-password#access_token=AT&refresh_token=RT&type=recovery'),
+  refused('raw_tokens'),
 );
-const err = mod.parseOAuthCallback(
-  'meditrack://auth-callback#error=access_denied&error_description=nope',
+for (const url of [
+  'meditrack://verify-email#access_token=AT',
+  'meditrack://auth-callback?refresh_token=RT',
+  `meditrack://auth-callback?code=${CODE}#ACCESS_TOKEN=AT`,
+  'meditrack://auth-callback?a=1#provider_token=PT',
+  'meditrack://settings?access%5Ftoken=AT',
+]) {
+  check(`tokens refused: ${url}`, read(url), refused('raw_tokens'));
+}
+for (const url of [
+  `meditrack://settings?code=${CODE}`,
+  `meditrack://auth-callback/extra?code=${CODE}`,
+  `meditrack://auth-callback.evil?code=${CODE}`,
+  `https://auth-callback?code=${CODE}`,
+  `meditrack:///auth-callback?code=${CODE}`,
+]) {
+  check(`unknown address: ${url}`, read(url), refused('unknown_path'));
+}
+for (const rest of ['', '?code=', '?code=short', `?code=${CODE}&code=${CODE}`, `?code=${CODE}#code=${CODE}`, '?code=has%20space1', `?code=${'x'.repeat(200)}`]) {
+  check(`incomplete: ${rest.slice(0, 30)}`, read(`meditrack://verify-email${rest}`), refused('incomplete'));
+}
+check('an ordinary link isn’t ours', read('meditrack://medication/1?x=2'), { is: 'other' });
+check('garbage url safe', read('::not a url::'), { is: 'other' });
+check(
+  'error in the link',
+  read('meditrack://auth-callback#error=access_denied&error_code=otp_expired&error_description=nope'),
+  { is: 'failed', path: 'auth-callback', code: 'otp_expired' },
 );
-check('error callback', [err.error, err.errorDescription], ['access_denied', 'nope']);
-check('garbage url safe', mod.parseOAuthCallback('::not a url::').code, null);
+check('identity in use', mod.callbackErrorKind('identity_already_exists'), 'conflict');
+check('declined', mod.callbackErrorKind('access_denied'), 'cancelled');
+check('expired', mod.callbackErrorKind('otp_expired'), 'link');
 
 check(
   'isEmailUnconfirmed pending',
@@ -208,24 +238,6 @@ check(
   mod.resolveAuthRoute({ ...base, segmentPath: 'login' }),
   '/welcome',
 );
-
-// Recovery detection (implicit flow)
-check(
-  'recovery callback detected',
-  mod.isRecoveryCallback('meditrack://reset-password#access_token=AT&refresh_token=RT&type=recovery'),
-  true,
-);
-check(
-  'signup callback not recovery',
-  mod.isRecoveryCallback('meditrack://verify-email#access_token=AT&refresh_token=RT&type=signup'),
-  false,
-);
-check(
-  'recovery error callback not recovery',
-  mod.isRecoveryCallback('meditrack://reset-password#error=access_denied&type=recovery'),
-  false,
-);
-check('pkce code not recovery', mod.isRecoveryCallback('meditrack://auth-callback?code=abc'), false);
 
 console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

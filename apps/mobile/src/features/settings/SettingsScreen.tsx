@@ -78,8 +78,13 @@ export function SettingsScreen() {
 
         <SectionHeader title="Account" />
         <Button title="Sign out" variant="secondary" onPress={() => setSignOutOpen(true)} />
+        {sessionEnded ? null : (
+          <Button title="Delete account" variant="dangerGhost" onPress={() => router.push('/profile/delete')} />
+        )}
         <Text variant="caption" color="secondary">
-          Account deletion and data export aren’t available yet.
+          {sessionEnded
+            ? 'The server no longer accepts this guest account’s sign-in, so it can’t be deleted from here. Signing out removes its data from this phone.'
+            : 'Deleting removes your account and everything in it. Data export isn’t available yet.'}
         </Text>
 
         {__DEV__ ? <DeveloperSection /> : null}

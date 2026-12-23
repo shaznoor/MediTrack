@@ -9,6 +9,7 @@ import type { Medication, ScheduleWithSlots, UUID } from '@meditrack/types';
 
 import type { Step } from '../../domain/sync/plan';
 import { currentSlots } from '../../domain/sync/records';
+import { limitedFetch } from '../../lib/limited-fetch';
 import {
   MEDICATION_COLUMNS,
   medicationFromRow,
@@ -79,8 +80,6 @@ export function classifyServerError(
   return 'unknown';
 }
 
-const REQUEST_TIMEOUT = 15_000;
-
 /** Whom a token signs in. Not a security check, which is the server's job; it catches our own mix-ups. */
 function userOf(token: string): UUID | null {
   try {
@@ -103,8 +102,8 @@ export function createServerGateway({
   userId,
   token,
   signal,
-  fetch: send = fetch,
-  timeout = REQUEST_TIMEOUT,
+  fetch: send,
+  timeout,
 }: {
   url: string;
   key: string;
@@ -121,25 +120,7 @@ export function createServerGateway({
     // The engine decides when to try again.
     db: { retry: false },
     global: {
-      fetch: async (input, init) => {
-        const controller = new AbortController();
-        const abort = () => controller.abort();
-        if (signal.aborted) abort();
-        signal.addEventListener('abort', abort);
-        const timer = setTimeout(abort, timeout);
-        try {
-          const response = await send(input, { ...init, signal: controller.signal });
-          // Read here, so that the time limit covers the whole answer.
-          const body = await response.text();
-          return new Response(response.status === 204 ? null : body, {
-            status: response.status,
-            headers: response.headers,
-          });
-        } finally {
-          clearTimeout(timer);
-          signal.removeEventListener('abort', abort);
-        }
-      },
+      fetch: limitedFetch({ fetch: send, timeout, signals: [signal] }),
     },
   });
 

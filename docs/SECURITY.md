@@ -18,6 +18,23 @@ Status: **Phase 0, approved.** Normative security requirements for all phases. M
 - Sessions: Supabase access token + refresh token stored on mobile exclusively via the `expo-secure-store` adapter. On web, Supabase browser client session handling (httpOnly-cookie SSR pattern via server components where applicable) — never `localStorage` for tokens in the admin app.
 - No custom JWT issuance in MVP; Edge Functions verify the caller's JWT (`Authorization` header) and rely on RLS / explicit `auth.uid()` checks.
 
+### 2.1 Links that complete a sign-in (Phase 10, SEC-01 and SEC-02)
+
+Any app or web page can open a `meditrack://` link, and another Android app can register the same scheme to receive ours. So nothing in a link is trusted.
+
+- **PKCE with SHA-256.** A link brings back a one-time code, never tokens. The code only works with a secret that this phone made and keeps in SecureStore. React Native has no WebCrypto, so `src/lib/web-crypto.ts` supplies secure random numbers and SHA-256 from `expo-crypto`. If they are missing, the app refuses to start instead of using the weaker `plain` method.
+- **What is refused:** any link with a token in it, a code at any address but the three we ask for (`auth-callback`, `verify-email`, `reset-password`), a missing, malformed or repeated code, and a code for an action this phone didn't start in the last 24 hours. None of these are sent to the server.
+- **Whose account it is comes first.** The code is exchanged in a separate client that lives in memory (`auth-callback.ts`), so the current session stays as it is. The auth store then compares accounts:
+  - nobody signed in, or the same account: the new session is used;
+  - adding a sign-in method, and another account comes back: refused;
+  - another account, guest or registered: the user is asked. Until they choose to switch, nothing changes. Any other answer, or closing the app, keeps the current account.
+- **Switching** first checks that the new sign-in still works, then signs out the usual way. Unsent changes of a registered account are kept in its own file. A guest is told that everything in the guest account is lost.
+- **Same account:** when a link replaces the session of the account in use (a guest adding an email, for example), the old session is then ended on the server. Without a connection it stays open there, but its tokens are no longer on the phone.
+- Every sign-in request gives up after 15 seconds (`limited-fetch.ts`), as sync requests do.
+- Signing out forgets the actions that were started.
+- Logs contain fixed reason words, never the link, code, tokens, email address or the server's text.
+- A link must be opened on the phone, and in the app, that asked for it. Elsewhere an email address is still confirmed, and the user signs in with their password. A password reset has to be opened on the phone.
+
 ## 3. Authorization
 
 - Owner access: `auth.uid() = user_id` on every user-owned table (§1, DATABASE_SCHEMA §4), `id = auth.uid()` on `profiles`.
@@ -56,6 +73,8 @@ Env validation at startup: mobile/web fail fast with a clear error if required p
 - Exports: generated server-side, delivered via short-lived signed URL to the authenticated owner only; no export content in URLs/email bodies.
 
 ## 7. Account deletion and data export
+
+> **Changed, 2026-12-23.** `ACCOUNT_DELETION_EXPORT_PLAN.md` is the approved design and wins where this section differs: the database removes the rows itself, and the download is made on the phone, with no file on a server. The function exists but isn't deployed.
 
 **Deletion** (in-app Settings → Delete account): re-authentication/fresh-login requirement + explicit typed confirmation; Edge Function (JWT-verified, `service_role` internal) deletes, in order: storage objects (avatars/exports) → `device_tokens` → `dose_status_history` → `dose_logs` → `schedule_slots` → `medication_schedules` → `medications` → `profiles` → `auth.users`, then revokes sessions. Client wipes local mirror/outbox/notifications on success. Deletion is irreversible; product copy says so. Soft-deleted rows (`deleted_at`) are hard-purged by this cascade and by a scheduled purge job (Phase 4) after a documented retention window (default 30 days) — tombstones needed for sync are retained only within that window.
 

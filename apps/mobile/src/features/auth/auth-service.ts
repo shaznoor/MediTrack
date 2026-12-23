@@ -1,23 +1,17 @@
 import type { Session, User } from '@supabase/supabase-js';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import * as AuthSession from 'expo-auth-session';
 import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
 
 import { getSupabaseClient } from '../../lib/supabase';
-import { logger } from '../../lib/logger';
 import { readSavedSession } from '../../lib/session-storage';
-import { AUTH_REDIRECT_PATHS, mapAuthError, parseOAuthCallback, type AuthErrorKind } from './auth-utils';
+import { completeAuthCallback, forgetFlows, makeRedirectUri, rememberFlow, requireSecurePkce } from './auth-callback';
+import { AuthServiceError, toAuthError } from './auth-error';
+import { AUTH_REDIRECT_PATHS } from './auth-utils';
+
+export { AuthServiceError } from './auth-error';
 
 WebBrowser.maybeCompleteAuthSession();
-
-export class AuthServiceError extends Error {
-  readonly kind: AuthErrorKind;
-  constructor(kind: AuthErrorKind, message: string) {
-    super(message);
-    this.kind = kind;
-  }
-}
 
 function requireClient() {
   const client = getSupabaseClient();
@@ -27,20 +21,9 @@ function requireClient() {
   return client;
 }
 
-function toAuthError(raw: unknown): AuthServiceError {
-  if (raw instanceof AuthServiceError) return raw;
-  const mapped = mapAuthError(raw);
-  // Log kind only — never emails, tokens, or raw server messages with PII.
-  logger.warn('auth_error', { kind: mapped.kind });
-  return new AuthServiceError(mapped.kind, mapped.message);
-}
-
-export function makeRedirectUri(path: string): string {
-  return AuthSession.makeRedirectUri({ path });
-}
-
-async function openOAuth(provider: 'google' | 'apple', mode: 'sign-in' | 'link'): Promise<Session | null> {
+async function openOAuth(provider: 'google' | 'apple', mode: 'sign-in' | 'link' | 'confirm'): Promise<Session | null> {
   const client = requireClient();
+  requireSecurePkce();
   const redirectTo = makeRedirectUri(AUTH_REDIRECT_PATHS.callback);
   const options = { redirectTo, skipBrowserRedirect: true as const };
   const { data, error } =
@@ -51,34 +34,14 @@ async function openOAuth(provider: 'google' | 'apple', mode: 'sign-in' | 'link')
   const url = data?.url;
   if (!url) throw new AuthServiceError('unknown', 'Could not start sign-in. Please try again.');
 
+  const { data: now } = await client.auth.getSession();
+  await rememberFlow(AUTH_REDIRECT_PATHS.callback, mode === 'sign-in' ? null : (now.session?.user.id ?? null));
+
   const result = await WebBrowser.openAuthSessionAsync(url, redirectTo);
   if (result.type !== 'success') {
     throw new AuthServiceError('cancelled', 'Sign-in was cancelled.');
   }
-  return completeOAuthRedirect(result.url);
-}
-
-/** Handles PKCE code / implicit token redirects (OAuth, email confirm, recovery). */
-export async function completeOAuthRedirect(url: string): Promise<Session | null> {
-  const client = requireClient();
-  const params = parseOAuthCallback(url);
-  if (params.error) {
-    throw new AuthServiceError('unknown', 'That link is invalid or has expired. Please try again.');
-  }
-  if (params.code) {
-    const { data, error } = await client.auth.exchangeCodeForSession(params.code);
-    if (error) throw toAuthError(error);
-    return data.session;
-  }
-  if (params.accessToken && params.refreshToken) {
-    const { data, error } = await client.auth.setSession({
-      access_token: params.accessToken,
-      refresh_token: params.refreshToken,
-    });
-    if (error) throw toAuthError(error);
-    return data.session;
-  }
-  return null;
+  return completeAuthCallback(result.url);
 }
 
 async function signInWithAppleNative(): Promise<{ token: string; nonce: string }> {
@@ -121,6 +84,7 @@ export const authService = {
   }): Promise<{ user: User | null; needsVerification: boolean }> {
     const client = requireClient();
     try {
+      requireSecurePkce();
       const { data, error } = await client.auth.signUp({
         email: input.email,
         password: input.password,
@@ -134,6 +98,7 @@ export const authService = {
         },
       });
       if (error) throw error;
+      if (!data.session) await rememberFlow(AUTH_REDIRECT_PATHS.verifyEmail);
       return { user: data.user, needsVerification: !data.session };
     } catch (e) {
       throw toAuthError(e);
@@ -201,6 +166,7 @@ export const authService = {
   async linkEmail(email: string, password: string, displayName?: string): Promise<void> {
     const client = requireClient();
     try {
+      requireSecurePkce();
       const { data, error } = await client.auth.updateUser(
         {
           email,
@@ -211,6 +177,7 @@ export const authService = {
       );
       if (error) throw error;
       if (!data.user) throw new Error('no user');
+      await rememberFlow(AUTH_REDIRECT_PATHS.verifyEmail, data.user.id);
     } catch (e) {
       throw toAuthError(e);
     }
@@ -219,6 +186,20 @@ export const authService = {
   async linkGoogle(): Promise<Session | null> {
     try {
       return await openOAuth('google', 'link');
+    } catch (e) {
+      throw toAuthError(e);
+    }
+  },
+
+  /** Signs in once more to the account in use, and to no other. */
+  async confirmGoogle(userId: string): Promise<Session | null> {
+    try {
+      const { data } = await requireClient().auth.getSession();
+      // Without it, the answer couldn't be held to this account.
+      if (data.session?.user.id !== userId) {
+        throw new AuthServiceError('network', 'Network problem. Check your connection and try again.');
+      }
+      return await openOAuth('google', 'confirm');
     } catch (e) {
       throw toAuthError(e);
     }
@@ -246,10 +227,12 @@ export const authService = {
   async sendPasswordReset(email: string): Promise<void> {
     const client = requireClient();
     try {
+      requireSecurePkce();
       const { error } = await client.auth.resetPasswordForEmail(email, {
         redirectTo: makeRedirectUri(AUTH_REDIRECT_PATHS.resetPassword),
       });
       if (error) throw error;
+      await rememberFlow(AUTH_REDIRECT_PATHS.resetPassword);
     } catch (e) {
       throw toAuthError(e);
     }
@@ -284,12 +267,14 @@ export const authService = {
   async resendVerification(email: string): Promise<void> {
     const client = requireClient();
     try {
+      requireSecurePkce();
       const { error } = await client.auth.resend({
         type: 'signup',
         email,
         options: { emailRedirectTo: makeRedirectUri(AUTH_REDIRECT_PATHS.verifyEmail) },
       });
       if (error) throw error;
+      await rememberFlow(AUTH_REDIRECT_PATHS.verifyEmail);
     } catch (e) {
       throw toAuthError(e);
     }
@@ -300,6 +285,13 @@ export const authService = {
     const { data } = await client.auth.getUser();
     void email;
     return data.user;
+  },
+
+  /** Makes a checked arrival the phone's session. Only the auth store calls this, after deciding. */
+  async adopt(session: Session): Promise<Session> {
+    const { data, error } = await requireClient().auth.setSession(session);
+    if (error || !data.session) throw toAuthError(error ?? new Error('no session'));
+    return data.session;
   },
 
   /**
@@ -313,6 +305,8 @@ export const authService = {
       const { error } = await client.auth.signOut({ scope: 'local' });
       // What counts is that nothing is left here. The library also reports that it couldn't tell the server.
       if (error && (await readSavedSession())) throw error;
+      // Signing out has worked by now, whatever happens to these.
+      await forgetFlows().catch(() => undefined);
     } catch (e) {
       throw toAuthError(e);
     } finally {

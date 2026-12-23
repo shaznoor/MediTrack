@@ -471,6 +471,21 @@ describe('a damaged file', () => {
     assert.equal(note(), null);
   });
 
+  test('an account that no longer exists: all its files go, open or not, and nobody else’s', async () => {
+    await withChanges(ben);
+    await accounts.leave('keep', signOut);
+    await withChanges(ana);
+    await accounts.forget(ana);
+    assert.equal(accounts.current(), null);
+    assert.equal(exists(ana), false);
+    assert.equal(await accounts.hasKept(), true);
+    await accounts.forget(ana); // Again, as after an interruption.
+    assert.equal(exists(ben), true);
+    await accounts.forget(ben);
+    assert.equal(exists(ben), false);
+    assert.equal(await accounts.hasKept(), false);
+  });
+
   test('signing out removes every file the account had', async () => {
     await withChanges(ana);
     await restart();

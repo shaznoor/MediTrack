@@ -35,7 +35,14 @@ export async function readSavedSession(): Promise<Session | null> {
   }
 }
 
-/** Small notes that outlive the app. Never tokens, emails or anything medical. */
+/** Only for when the library can't do it: the account no longer exists. */
+export const forgetSavedSession = async () =>
+  storage().removeItem(sessionKey(getPublicEnv().supabaseUrl));
+
+/**
+ * Small notes that outlive the app, in the same secure storage. Never tokens,
+ * emails or anything medical. The one secret is a sign-in's PKCE verifier.
+ */
 export const notes = {
   get: async (key: string) => storage().getItem(key),
   set: async (key: string, value: string | null) =>

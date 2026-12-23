@@ -50,6 +50,13 @@ Project: `meditrack-dev` → **Authentication** section. Menu labels may vary sl
 2. Authorized redirect URI: `https://ryxxuydauolswmwineoz.supabase.co/auth/v1/callback`
 3. Copy client ID + secret into Supabase Dashboard → Providers → Google → enable.
 
+**Status, 2026-12-23:** on for `meditrack-dev`, with manual linking on. Google shows its sign-in page for our client. **Still to test on a phone:**
+
+- [ ] A guest links a Google account that is new to MediTrack: same account, medicines kept, no longer a guest.
+- [ ] Sign out, then sign in with that Google account: the same medicines are there.
+- [ ] A guest links a Google account that already has a MediTrack account: refused with a clear message, guest data kept.
+- [ ] Closing the Google page: back in the app, nothing changed.
+
 ### 1.6 Apple provider
 
 1. developer.apple.com → Certificates, Identifiers & Profiles: an **App ID** for `com.meditrack.app` with **Sign In with Apple** capability, plus a **Services ID** (for web OAuth fallback) bound to that App ID; a **Sign in with Apple key** (`.p8`, download once).
@@ -226,6 +233,27 @@ Record Guest G's UID from Dashboard (Authentication → Users → the anonymous 
 
 1. Fresh guest (do not link) → Settings → Sign out.
    **Expected:** stronger warning mentioning guest data cannot be recovered → Welcome. Relaunch creates a **new** guest identity if you continue as guest (old UID orphaned in Dashboard — expected anonymous behaviour; note its UID for cleanup).
+
+### T16 · Sign-in links can't take over the app (Phase 10; needs a build with this change; fictional accounts, Android and iOS)
+
+Send the made-up links with `adb shell am start -a android.intent.action.VIEW -d "<link>"` (quote the link again for the phone's shell if it contains `&`), or from a note on the phone.
+
+1. Signed in as a guest with one medicine: open `meditrack://auth-callback#access_token=x&refresh_token=y`, then `meditrack://verify-email?code=made-up-code-123`, with the app open and again with it closed.
+   **Expected:** still the same guest, with the medicine. The `verify-email` link shows a message that it can't be used; `auth-callback` links are refused without one, because the sign-in screen reports those.
+   In Expo Go the app still asks for `meditrack://` links, which open the installed app instead. So the steps with real emails need a build.
+2. Signed out: register A, but don't open the email. Continue as a guest, add a medicine, then open A's email on the phone.
+   **Expected:** "Switch to another account?" with the guest warning. **Stay in my account** keeps the guest and the medicine.
+3. Repeat 2 with a registered account B that has an unsent change (airplane mode on while making it, off before opening the link). Choose **Switch accounts**.
+   **Expected:** A is open, with none of B's medicines or reminders. Signing in to B again shows the unsent change.
+4. Open a link that was already used. **Expected:** nothing changes.
+5. Open a reset email more than an hour old, or on another phone. **Expected:** nobody is signed in.
+6. Repeat T3, T7 and T9, and T10 to T12 once Google and Apple are set up. The link in the email must lead to `?code=`, not `#access_token=`.
+
+**Results, Android (POCO C71, local release build, real emails, 2026-12-22 and 23):**
+
+- Passed: made-up links while signed out, open and closed (1, in part; as a signed-in user only in Expo Go); keeping the guest (2, with a reset link instead of a sign-up link); switching accounts and signing back in (3, without an unsent change); a used link (4); sign-up, password reset and guest linking (6).
+- To do (postponed 2026-12-23, hourly email limit reached): a guest adds an email, and afterwards the account has one session on the server, not two (`auth.sessions`).
+- Not tested on a phone: switching with an unsent change (the app sends it as soon as it is online), an old link or one from another phone (5), Google and Apple, iPhone.
 
 ---
 

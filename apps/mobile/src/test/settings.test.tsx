@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 /** The Settings screen: its sections, and that changes go through the profile hooks. */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Text } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -125,6 +125,15 @@ test('guests see the account warning and how to secure it', async () => {
   // Screen readers find the fields by their visible labels, with the hint read after.
   expect(screen.getByLabelText('Email')).toBeTruthy();
   expect(screen.getByLabelText('Create a password').props.accessibilityHint).toBeTruthy();
+});
+
+test('deleting the account has its own screen; not for a guest the server no longer knows', async () => {
+  await show();
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete account' }));
+  expect(mockRouter.push).toHaveBeenCalledWith('/profile/delete');
+  await act(async () => useAuthStore.setState({ sessionEnded: true }));
+  expect(screen.queryByRole('button', { name: 'Delete account' })).toBeNull();
+  expect(screen.getByText(/can’t be deleted from here/)).toBeTruthy();
 });
 
 test('the name is shown, and changed on its own screen', async () => {

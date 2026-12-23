@@ -248,6 +248,19 @@ describe('keeping reminders in step', () => {
     expect(mockPhone.calls).toContain('dismissShown');
   });
 
+  test('switching to another account takes the first one’s reminders with it', async () => {
+    await show();
+    await pending(FULL);
+    // As the auth store does it: signed out by choice, then the other account, which has no schedules.
+    await act(async () => setAuth({ status: 'unauthenticated', user: null, profile: null }));
+    await pending(0);
+    mockServer.medications.length = 0;
+    mockServer.schedules.length = 0;
+    await act(async () => setAuth({ ...signedIn, user: { id: 'user-2' }, profile: { ...PROFILE, id: 'user-2' } }));
+    await reopen();
+    await pending(0);
+  });
+
   test('a session ended by the server leaves them alone; signing out later clears them', async () => {
     await show();
     await pending(FULL);
@@ -485,6 +498,32 @@ describe('tapping a reminder', () => {
     mockPathname = '/settings';
     await show();
     expect(mockRouter.push).toHaveBeenCalledWith(target);
+  });
+
+  // Read from the app folder, so that a new screen can't be forgotten.
+  const { readdirSync } = jest.requireActual('node:fs');
+  const screens = (readdirSync('app', { recursive: true }) as string[])
+    .map((f) => f.replace(/\\/g, '/'))
+    .filter((f) => f.endsWith('.tsx') && !/_layout|\+not-found/.test(f))
+    .map((f) => f.replace(/\.tsx$/, ''));
+  const before = (s: string) => s.startsWith('(auth)/') || ['index', 'welcome', 'onboarding'].includes(s);
+
+  test.each(screens.filter((s) => !before(s)))('opens at once from %s', async (screenPath) => {
+    mockTapped = { data: dose };
+    mockSegments = screenPath.split('/');
+    mockPathname = '/another-screen';
+    await show();
+    expect(mockRouter.push).toHaveBeenCalledTimes(1);
+    expect(mockRouter.push).toHaveBeenCalledWith(target);
+    expect(mockForget).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(screens.filter(before))('waits on %s, before the app itself', async (screenPath) => {
+    mockTapped = { data: dose };
+    mockSegments = screenPath === 'index' ? [] : screenPath.split('/');
+    await show();
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(mockForget).not.toHaveBeenCalled();
   });
 
   test('already on that medication: nothing to open', async () => {

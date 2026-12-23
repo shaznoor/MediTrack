@@ -1,7 +1,7 @@
 /**
  * Pure auth helpers (no Supabase/RN imports — unit-testable in Node).
  * Covers: protected-navigation decisions, user-safe error mapping,
- * OAuth/recovery redirect parsing. See scripts/tests/verify-auth-utils.mjs.
+ * reading the links that come back from emails and sign-in pages. See scripts/tests/verify-auth-utils.mjs.
  */
 
 export type AuthStatus = 'loading' | 'unconfigured' | 'unauthenticated' | 'authenticated';
@@ -43,6 +43,13 @@ export function segmentsToPath(segments: readonly string[]): string {
 }
 
 /**
+ * Screens of the app itself, for someone who is signed in and set up. The one
+ * list for the gate below and for opening a tapped reminder.
+ */
+export const isAppScreen = (segmentPath: string): boolean =>
+  segmentPath === 'settings' || /^(\(tabs\)|(medication|conflict|dose|profile)\/)/.test(segmentPath);
+
+/**
  * Decides where the root gate should redirect, or null for "stay".
  * Protected-navigation rules (Phase 2):
  *  - loading/unconfigured-profile: stay (splash/spinner handles it)
@@ -50,12 +57,11 @@ export function segmentsToPath(segments: readonly string[]): string {
  *  - password recovery session: forced to reset-password
  *  - authenticated but email unconfirmed: forced to verify-email
  *  - authenticated, onboarding incomplete: forced to onboarding
- *  - authenticated + onboarded: tabs, settings, medication/*, conflict/* and dose/* stay; anything else goes to the tabs
+ *  - authenticated + onboarded: app screens stay; anything else goes to the tabs
  */
 export function resolveAuthRoute(ctx: AuthRouteContext): string | null {
   const seg = ctx.segmentPath;
   const inAuthGroup = seg.startsWith('(auth)');
-  const inTabs = seg.startsWith('(tabs)');
   const isSplash = seg === '' || seg === 'index';
 
   if (ctx.status === 'loading') return null;
@@ -77,18 +83,7 @@ export function resolveAuthRoute(ctx: AuthRouteContext): string | null {
   if (!ctx.onboardingCompleted) {
     return seg === 'onboarding' ? null : AUTH_PATHS.onboarding;
   }
-  if (
-    inTabs ||
-    seg === 'settings' ||
-    seg === 'profile/name' ||
-    seg === 'profile/timezone' ||
-    seg.startsWith('medication/') ||
-    seg.startsWith('conflict/') ||
-    seg.startsWith('dose/')
-  ) {
-    return null;
-  }
-  return AUTH_PATHS.tabs;
+  return isAppScreen(seg) ? null : AUTH_PATHS.tabs;
 }
 
 export type AuthErrorKind =
@@ -103,6 +98,8 @@ export type AuthErrorKind =
   | 'network'
   | 'not-configured'
   | 'cancelled'
+  /** An emailed or sign-in link that can't be used. */
+  | 'link'
   | 'unknown';
 
 export interface MappedAuthError {
@@ -158,52 +155,46 @@ export function mapAuthError(raw: unknown): MappedAuthError {
   return { kind: 'unknown', message: 'Something went wrong. Please try again.' };
 }
 
-export interface OAuthCallbackParams {
-  code: string | null;
-  accessToken: string | null;
-  refreshToken: string | null;
-  type: string | null;
-  error: string | null;
-  errorDescription: string | null;
-}
+export type AuthPath = (typeof AUTH_REDIRECT_PATHS)[keyof typeof AUTH_REDIRECT_PATHS];
 
-/** Parses Supabase redirect URLs (PKCE `code` in query, or implicit tokens in fragment). */
-export function parseOAuthCallback(url: string): OAuthCallbackParams {
-  const out: OAuthCallbackParams = {
-    code: null,
-    accessToken: null,
-    refreshToken: null,
-    type: null,
-    error: null,
-    errorDescription: null,
-  };
-  try {
-    const hashIndex = url.indexOf('#');
-    const queryIndex = url.indexOf('?');
-    const query =
-      queryIndex >= 0 ? url.slice(queryIndex + 1, hashIndex >= 0 ? hashIndex : url.length) : '';
-    const fragment = hashIndex >= 0 ? url.slice(hashIndex + 1) : '';
-    const params = new URLSearchParams(`${query}&${fragment}`);
-    out.code = params.get('code');
-    out.accessToken = params.get('access_token');
-    out.refreshToken = params.get('refresh_token');
-    out.type = params.get('type');
-    out.error = params.get('error');
-    out.errorDescription = params.get('error_description');
-  } catch {
-    // malformed URL -> all null
-  }
-  return out;
-}
+export type AuthCallback =
+  /** Not for signing in: an ordinary link. */
+  | { is: 'other' }
+  | { is: 'refused'; reason: 'raw_tokens' | 'unknown_path' | 'incomplete' }
+  /** The server says it didn't work. `code` is its error code. */
+  | { is: 'failed'; path: AuthPath; code: string }
+  | { is: 'code'; path: AuthPath; code: string };
+
+/** Never accepted, wherever in a link they are: anyone can put their own there. */
+const TOKENS = ['access_token', 'refresh_token', 'id_token', 'provider_token', 'provider_refresh_token'];
+const CODE_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 
 /**
- * True for a password-recovery redirect delivered with implicit-flow tokens
- * (`#access_token=…&type=recovery`). `setSession` emits SIGNED_IN, not
- * PASSWORD_RECOVERY, so the caller must flag recovery itself.
+ * Reads a link that may complete a sign-in. `uriOf` gives the exact address
+ * this app asked the server to return to for a path; nothing else is accepted.
  */
-export function isRecoveryCallback(url: string): boolean {
-  const p = parseOAuthCallback(url);
-  return p.type === 'recovery' && !p.error;
+export function readAuthCallback(url: string, uriOf: (path: AuthPath) => string): AuthCallback {
+  const [beforeHash = '', ...hash] = url.split('#');
+  const [address = '', ...query] = beforeHash.split('?');
+  const params = [query.join('?'), hash.join('#')].flatMap((part) => [...new URLSearchParams(part)]);
+  const all = (name: string) => params.filter(([k]) => k === name).map(([, v]) => v);
+
+  if (params.some(([k]) => TOKENS.includes(k.toLowerCase()))) return { is: 'refused', reason: 'raw_tokens' };
+  const plain = (a: string) => a.replace(/\/$/, '');
+  const path = Object.values(AUTH_REDIRECT_PATHS).find((p) => plain(uriOf(p)) === plain(address));
+  const codes = all('code');
+  if (!path) return codes.length > 0 ? { is: 'refused', reason: 'unknown_path' } : { is: 'other' };
+
+  const error = all('error_code')[0] ?? all('error')[0];
+  if (error !== undefined) return { is: 'failed', path, code: error };
+  if (codes.length !== 1 || !CODE_PATTERN.test(codes[0]!)) return { is: 'refused', reason: 'incomplete' };
+  return { is: 'code', path, code: codes[0]! };
+}
+
+/** What a server error in a link means. Its own text is never shown: anyone can write it. */
+export function callbackErrorKind(code: string): 'conflict' | 'cancelled' | 'link' {
+  if (/^(identity_already_exists|email_exists|user_already_exists)$/.test(code)) return 'conflict';
+  return code === 'access_denied' ? 'cancelled' : 'link';
 }
 
 export function isEmailUnconfirmed(user: {
