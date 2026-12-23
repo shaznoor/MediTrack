@@ -2,6 +2,11 @@ const { getDefaultConfig } = require('expo/metro-config');
 const { withNativeWind } = require('nativewind/metro');
 const path = require('path');
 
+const { checkBuildSettings } = require('./build-settings');
+
+// Before anything is packed: is this build allowed to use this server?
+checkBuildSettings();
+
 /** @type {import('expo/metro-config').MetroConfig} */
 const config = getDefaultConfig(__dirname);
 

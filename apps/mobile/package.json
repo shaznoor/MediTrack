@@ -11,7 +11,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "test": "node --test scripts/tests/medications.test.mjs scripts/tests/reminders.test.mjs scripts/tests/day-plan.test.mjs scripts/tests/local-database.test.mjs scripts/tests/local-repositories.test.mjs scripts/tests/accounts.test.mjs scripts/tests/sync-rules.test.mjs scripts/tests/sync-simulation.test.mjs scripts/tests/dose-plans.test.mjs scripts/tests/dose-rules.test.mjs scripts/tests/local-doses.test.mjs && node scripts/tests/run-schedule-tests.mjs && node scripts/tests/verify-auth-utils.mjs && node scripts/spikes/verify-occurrence-id.mjs && jest",
+    "test": "node --test scripts/tests/medications.test.mjs scripts/tests/reminders.test.mjs scripts/tests/day-plan.test.mjs scripts/tests/local-database.test.mjs scripts/tests/local-repositories.test.mjs scripts/tests/accounts.test.mjs scripts/tests/sync-rules.test.mjs scripts/tests/sync-simulation.test.mjs scripts/tests/dose-plans.test.mjs scripts/tests/dose-rules.test.mjs scripts/tests/local-doses.test.mjs scripts/tests/build-settings.test.mjs && node scripts/tests/run-schedule-tests.mjs && node scripts/tests/verify-auth-utils.mjs && node scripts/spikes/verify-occurrence-id.mjs && jest",
     "test:sync": "node --test --test-concurrency=1 scripts/sync/",
     "build": "tsc --noEmit"
   },

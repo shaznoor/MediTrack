@@ -1,9 +1,8 @@
 /**
  * Public environment validation (SECURITY.md §5).
- * Phase 1 note: placeholder screens run without a backend, so missing values
- * are reported via `isSupabaseConfigured=false` instead of crashing. When
- * Supabase auth/data wiring lands (Phase 2), startup must fail fast in
- * production builds if these are absent — see docs/PHASE_1_REPORT.md.
+ * Missing values are reported via `isSupabaseConfigured=false`, so that
+ * `expo start` works without a backend. A release build can't lack them, or
+ * have the wrong server: `build-settings.js` stops it first.
  */
 export interface PublicEnv {
   supabaseUrl: string;

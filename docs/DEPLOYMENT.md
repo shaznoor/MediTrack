@@ -52,6 +52,21 @@ Rules: staging and production are **separate Supabase projects** (no shared data
 - **Store submission:** EAS Submit (or manual) to App Store Connect / Google Play. Release-gate items (Phase 4): privacy declarations consistent with actual collection (account-tied medication/dose data), permission justifications (notifications, exact alarms), data-safety form, screenshots, support URL, and the medical disclaimer (README) visible in-app/settings.
 - **Versioning:** `app.json`/config version + iOS buildNumber/Android versionCode managed via EAS remote versioning if adopted Phase 1; policy fixed at scaffold time and amended here if changed.
 
+### 5.1 Which server a build may use (Phase 10, OPS-03)
+
+`apps/mobile/build-settings.js` runs whenever the app's code is packed (`metro.config.js`): Gradle, EAS and `expo export`. It stops a release build with a message when something is wrong. `eas.json` names the environment and sets `APP_ENV` for every profile.
+
+| `APP_ENV`                                 | Server                                               |
+| ----------------------------------------- | ---------------------------------------------------- |
+| `production`                              | Only `PRODUCTION_HOST` in `build-settings.js`        |
+| `preview`, `development`                  | Any other. `http` only for one on the local network  |
+| not set: a local build. Refused on EAS    | As `preview`                                         |
+
+- Missing or placeholder settings stop every release build. A secret or `service_role` key also stops `expo start`.
+- **There is no production project yet, so every production build is refused.** After creating it (OPS-01): set `PRODUCTION_HOST`, and set both `EXPO_PUBLIC_SUPABASE_*` values in the EAS `production` environment.
+- To try a production build locally: set `APP_ENV=production` and the two values for that command.
+- An over-the-air update is packed on the computer that sends it, with that computer's `.env`. The check can't see the channel, so without `APP_ENV=production` a dev build could go to the production channel. Updates have no address in `app.json` yet; settle this with OPS-06 before turning them on.
+
 ## 6. CI/CD pipeline (intent; tooling pinned Phase 1)
 
 GitHub Actions (single workflow set, path-filtered per workspace):
