@@ -1,8 +1,9 @@
 /**
  * Runs the security tests against a disposable copy of the server, then the
- * sync, plan and dose tests through its API (see local-server.mjs). Never connects to a
+ * sync, plan, dose and account deletion tests through its API (see local-server.mjs). Never connects to a
  * Supabase project. Needs Docker. From the repo root: node supabase/tests/run-local.mjs
  */
+import { runDeleteAccountTests } from './delete-account-api.mjs';
 import { runDoseApiTests } from './doses-api.mjs';
 import { startLocalServer } from './local-server.mjs';
 import { runPlanApiTests, seedBeforePlanHistory } from './plans-api.mjs';
@@ -32,7 +33,7 @@ try {
     before: { 'dose_tracking.sql': (s) => (seeded = seedBeforePlanHistory(s)) },
   });
   await server.startApi();
-  for (const [name, run] of [['plans-api.mjs', runPlanApiTests], ['doses-api.mjs', runDoseApiTests]]) {
+  for (const [name, run] of [['plans-api.mjs', runPlanApiTests], ['doses-api.mjs', runDoseApiTests], ['delete-account-api.mjs', runDeleteAccountTests]]) {
     const found = await run(server, seeded);
     console.log(`\n${name}\n${found.join('\n')}`);
     passes.push(...found);

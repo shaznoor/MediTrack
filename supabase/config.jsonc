@@ -449,6 +449,11 @@
     }
   },
 
+  "functions": {
+    // It checks the sign-in itself, with the Auth server, and refuses everyone else.
+    "delete-account": { "verify_jwt": false }
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
